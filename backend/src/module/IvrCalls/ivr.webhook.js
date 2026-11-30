@@ -140,6 +140,7 @@ export const handleCallEvent = async (body) => {
       }
       const rooms = [...new Set((await getLoginStaffIds(agent.id)).map((id) => `user_${id}`))];
       rooms.forEach((r) => session.rooms.add(r));
+      console.log(`IVR pop-up: ${callId} -> ${agent.ivrName} rooms [${rooms.join(", ") || "NONE - agent has no login mapped"}]`);
       emitTo(rooms, "ivr:incoming", {
         callId,
         phone: String(body.customer_identifier ?? ""),

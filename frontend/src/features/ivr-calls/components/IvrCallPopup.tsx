@@ -87,8 +87,6 @@ const IvrCallPopup: React.FC = () => {
   );
 
   React.useEffect(() => {
-    const socket = getSocket();
-
     const onIncoming = (e: IncomingEvent) => {
       setCalls((list) => {
         const existing = list.find((c) => c.callId === e.callId);
@@ -139,17 +137,40 @@ const IvrCallPopup: React.FC = () => {
       removeLater(e.callId, wasRinging ? 10000 : 2500);
     };
 
-    socket.on("ivr:incoming", onIncoming);
-    socket.on("ivr:answered", onAnswered);
-    socket.on("ivr:ended", onEnded);
+    // The app may create a NEW socket after login / reconnect, so keep the
+    // listeners on whichever socket is current instead of the first one.
+    type Sock = ReturnType<typeof getSocket>;
+    let bound: Sock | null = null;
+    const unbind = () => {
+      if (!bound) return;
+      bound.off("ivr:incoming", onIncoming);
+      bound.off("ivr:answered", onAnswered);
+      bound.off("ivr:ended", onEnded);
+      bound = null;
+    };
+    const bind = () => {
+      let cur: Sock | null = null;
+      try {
+        cur = getSocket();
+      } catch {
+        cur = null;
+      }
+      if (cur === bound) return;
+      unbind();
+      if (!cur) return;
+      cur.on("ivr:incoming", onIncoming);
+      cur.on("ivr:answered", onAnswered);
+      cur.on("ivr:ended", onEnded);
+      bound = cur;
+    };
+    bind();
+    const watch = setInterval(bind, 2000);
     const pending = timers.current;
     return () => {
-      socket.off("ivr:incoming", onIncoming);
-      socket.off("ivr:answered", onAnswered);
-      socket.off("ivr:ended", onEnded);
+      clearInterval(watch);
+      unbind();
       Object.values(pending).forEach(clearTimeout);
-    };
-  }, [removeLater]);
+    };  }, [removeLater]);
 
   if (calls.length === 0) return null;
 

@@ -196,6 +196,23 @@ const LEAD_STYLE: Record<string, string> = {
 // Lead column: status, remarks and (for LOST) the lost reason.
 export const LeadCell: React.FC<{ contact: ContactInfo | null }> = ({ contact }) => {
   if (!contact) return <span className="text-xs text-slate-400">Not in customers</span>;
+  if (!contact.leadStatus && contact.enquiry) {
+    const q = contact.enquiry;
+    return (
+      <div className="max-w-[260px] space-y-0.5">
+        <span className="inline-block rounded bg-amber-100 px-2 py-0.5 text-xs font-semibold uppercase text-amber-800">
+          {q.callType}
+        </span>
+        {q.purpose && (
+          <p className="line-clamp-2 text-xs text-slate-600" title={q.purpose}>
+            {q.purpose}
+          </p>
+        )}
+        {q.action && <p className="text-[11px] text-slate-400">Forwarded to {q.action}</p>}
+      </div>
+    );
+  }
+  if (!contact) return null;
   if (!contact.leadStatus) return <span className="text-xs text-slate-400">No lead</span>;
   const status = contact.leadStatus.toUpperCase();
   return (

@@ -24,8 +24,17 @@ export interface Paged<T> {
 }
 
 // Customer + latest lead matched from the customers / leads tables by phone.
+export interface EnquiryInfo {
+  callType: string; // JOB / COMPANY / VENDOR / SERVICES / OTHER (or the typed "other" text)
+  purpose: string | null;
+  action: string | null; // PRESALES / HR / OTHER
+  remarks: string | null;
+  date: string | null;
+}
+
 export interface ContactInfo {
-  customerId: number;
+  enquiry?: EnquiryInfo | null; // from other_enquiries
+  customerId: number | null;
   name: string | null;
   leadId: number | null;
   leadStatus: string | null;

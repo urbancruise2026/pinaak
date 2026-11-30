@@ -21,6 +21,7 @@ import {
   Headphones,
   ArrowLeftRight,
   BookOpen,
+  PhoneCall
 } from "lucide-react";
 import Image from "next/image";
 import userAvatar from "@/assets/images/user-pic.png";
@@ -52,6 +53,7 @@ type MenuSection = {
   items: MenuItem[];
   allowedRoles?: string[];
 };
+
 
 const normalizeRole = (role: unknown): string => {
   const value = String(role ?? "")
@@ -331,6 +333,7 @@ const DASHBOARD_ITEMS: Record<string, MenuItem[]> = {
   ],
 };
 
+
 const getMenuIcon = (menuKey: string) => {
   if (menuKey.includes("customer")) {
     return <Users size={16} />;
@@ -375,6 +378,8 @@ const LEAD_ROUTES: Record<string, string> = {
   "sale-lead-table": "/dashboard/leads/sales",
   "swap-lead-table": "/dashboard/leads/swap",
   "dsr-lead-table": "/dashboard/leads/dsr",
+  "other-enquiry-form": "/dashboard/leads/other-enquiry/new",
+  "other-enquiry-table": "/dashboard/leads/other-enquiry/table",
 };
 
 const LEAD_LABELS: Record<string, string> = {
@@ -383,6 +388,8 @@ const LEAD_LABELS: Record<string, string> = {
   "sale-lead-table": "Telesales Lead Manager",
   "swap-lead-table": "Swap Lead Manager",
   "dsr-lead-table": "DSR Lead Manager",
+  "other-enquiry-form": "Other Enquiry",
+  "other-enquiry-table": "Other Enquiry Manager",
 };
 
 const LEAD_MANAGER_KEYS = ["lead-table", "sale-lead-table", "swap-lead-table"];
@@ -788,6 +795,24 @@ export function Navbar() {
   const shouldShowLeadManagerDropdown =
     isSuperAdmin || isManager || isCityManager || isTeamLeaderSales;
 
+  // Other Enquiry: same roles as the "New Lead" button can submit
+  const canSubmitOtherEnquiry =
+    canSeeLeadsMenu &&
+    !isSales &&
+    !isTravelAdvisor &&
+    !isTelesales &&
+    !isSeoTlDigitalMarketing &&
+    !isSeoExecutiveDigitalMarketing;
+
+  // Only managers / TLs / admins can view the table (no executives)
+  const canViewOtherEnquiryTable =
+    isSuperAdmin ||
+    normalizedRole === "admin" ||
+    isManager ||
+    isCityManager ||
+    isTeamLeader ||
+    isTeamLeaderSales;
+
   const dashboardItems = DASHBOARD_ITEMS[normalizedRole] ?? [];
   const isDashboardActive = dashboardItems.some(
     (item) => pathname === DASHBOARD_ROUTES[item.value],
@@ -1093,6 +1118,22 @@ export function Navbar() {
                     </button>
                   )}
 
+                {/* Other Enquiry (form) */}
+                {canSubmitOtherEnquiry && (
+                  <button
+                    type="button"
+                    onClick={() => handleLeadSelect("other-enquiry-form")}
+                    className={`inline-flex h-11 w-full items-center justify-start gap-2 whitespace-nowrap rounded-lg px-4 text-[15px] font-bold text-white shadow-md transition-colors duration-150 md:w-auto md:justify-center ${
+                      activeLeadKey === "other-enquiry-form"
+                        ? "bg-teal-700 ring-2 ring-teal-300"
+                        : "bg-gradient-to-r from-teal-600 to-cyan-600 hover:from-teal-700 hover:to-cyan-700"
+                    }`}
+                  >
+                    <PhoneCall size={17} />
+                    <span>Other Enquiry</span>
+                  </button>
+                )}
+
                 {/* Lead Manager */}
                 {canSeeLeadsMenu &&
                   !isSales &&
@@ -1134,6 +1175,18 @@ export function Navbar() {
                       Lead Manager
                     </NavLink>
                   ))}
+
+                {/* Other Enquiry Manager (managers / TL / admin only) */}
+                {canViewOtherEnquiryTable && (
+                  <NavLink
+                    active={activeLeadKey === "other-enquiry-table"}
+                    onClick={() => handleLeadSelect("other-enquiry-table")}
+                    icon={<PhoneCall size={17} />}
+                    tone="teal"
+                  >
+                    Other Enquiry Manager
+                  </NavLink>
+                )}
 
                 {/* TL Tables */}
                 {isTeamLeader && (
