@@ -302,15 +302,50 @@ export const attachContacts = async (rows) => {
     for (const l of leads) leadByCustomer.set(Number(l.customer_id), l);
   }
 
+  // "Other enquiries" (job / vendor / company ... calls): newest per number.
+  const enquiryByPhone = new Map();
+  try {
+    const [enq] = await pool.query(
+      `SELECT first_name, last_name, call_type, call_type_other, purpose, action, action_other, remarks, created_at,
+              ${SQL_DIGITS("phone")} AS p
+         FROM other_enquiries
+        WHERE ${SQL_DIGITS("phone")} IN (?)
+        ORDER BY id`,
+      [keys],
+    );
+    for (const e of enq) enquiryByPhone.set(e.p, e); // later (newer) rows overwrite
+  } catch (e) {
+    console.error("other_enquiries lookup failed:", e.message); // never breaks the report
+  }
+
   return rows.map((r) => {
-    const c = byPhone.get(last10(r.phone));
-    if (!c) return { ...r, contact: null };
+    const key = last10(r.phone);
+    const c = byPhone.get(key);
+    const e = enquiryByPhone.get(key);
+    const enquiry = e
+      ? {
+          callType: e.call_type === "OTHER" && e.call_type_other ? e.call_type_other : e.call_type,
+          purpose: e.purpose ?? null,
+          action: e.action === "OTHER" && e.action_other ? e.action_other : e.action,
+          remarks: e.remarks ?? null,
+          date: e.created_at ? new Date(e.created_at).toISOString() : null,
+        }
+      : null;
+    const eName = e ? [e.first_name, e.last_name].map((x) => String(x ?? "").trim()).filter(Boolean).join(" ") : "";
+    if (!c) {
+      if (!enquiry) return { ...r, contact: null };
+      return {
+        ...r,
+        contact: { customerId: null, name: eName || null, leadId: null, leadStatus: null, remarks: null, lostReason: null, leadDate: null, enquiry },
+      };
+    }
     const l = leadByCustomer.get(Number(c.id));
     const name = [c.firstName, c.middleName, c.lastName].map((x) => String(x ?? "").trim()).filter(Boolean).join(" ");
     const isLost = String(l?.status ?? "").toUpperCase() === "LOST";
     return {
       ...r,
       contact: {
+        enquiry,
         customerId: Number(c.id),
         name: name || null,
         leadId: l ? Number(l.id) : null,
