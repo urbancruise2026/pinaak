@@ -142,7 +142,6 @@ const Inner: React.FC = () => {
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <BreakButton onChanged={reload} />
-            {!limited && (
             <button
               type="button"
               onClick={sync}
@@ -151,7 +150,6 @@ const Inner: React.FC = () => {
             >
               {loading.sync ? "Syncing..." : "Sync now"}
             </button>
-            )}
           </div>
         </div>
 

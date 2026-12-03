@@ -28,12 +28,6 @@ import {
   deleteRuleEntry,
 } from "@/features/rules/rulesSlice";
 
-type MonthEntry = {
-  time?: string;
-  name: string;
-  lead: number;
-};
-
 type MonthColumn = {
   key: string;
   label: string;
@@ -54,14 +48,6 @@ function getMonthColumns(count = 2): MonthColumn[] {
   return cols;
 }
 
-const ROW_COLORS = [
-  "text-yellow-400",
-  "text-cyan-300",
-  "text-pink-400",
-  "text-lime-300",
-  "text-orange-300",
-];
-
 const ALLOWED_ROLES = ["city manager", "team leader-sales"];
 
 function getMonthLead(entry: Entry, columnLabel: string) {
@@ -74,7 +60,6 @@ function sumLeadsAcrossMonths(entries: Entry[], monthColumns: MonthColumn[]) {
   return entries.reduce((sum, e) => {
     const entryMonthTotal = monthColumns.reduce((s, col) => {
       const ml = getMonthLead(e, col.label);
-
       const numericLead = ml ? Number(ml.lead) : 0;
       return s + (Number.isFinite(numericLead) ? numericLead : 0);
     }, 0);
@@ -128,28 +113,28 @@ export default function RulesBoard() {
     };
   }, [showForm, confirmDeleteId]);
 
-  // Auto-hide the success toast after 3s
+  // Auto-hide the toast after 3s
   useEffect(() => {
     if (!toast) return;
     const timer = setTimeout(() => setToast(null), 3000);
     return () => clearTimeout(timer);
   }, [toast]);
 
-async function handleSubmit(payload: EntryPayload) {
-  try {
-    if (editingId !== null) {
-      await dispatch(updateRuleEntry({ id: editingId, data: payload })).unwrap();
-    } else {
-      await dispatch(createRuleEntry(payload)).unwrap();
+  async function handleSubmit(payload: EntryPayload) {
+    try {
+      if (editingId !== null) {
+        await dispatch(updateRuleEntry({ id: editingId, data: payload })).unwrap();
+      } else {
+        await dispatch(createRuleEntry(payload)).unwrap();
+      }
+      await dispatch(fetchRuleEntries());
+      setEditingId(null);
+      setShowForm(false);
+    } catch (e) {
+      setToast(e instanceof Error ? e.message : "Failed to save entry");
+      // keep the modal open so the user can retry
     }
-    await dispatch(fetchRuleEntries());
-    setEditingId(null);
-    setShowForm(false);
-  } catch (e) {
-    setToast(e instanceof Error ? e.message : "Failed to save entry");
-    // keep the modal open so the user can retry
   }
-}
 
   function startEdit(entry: Entry) {
     setEditingId(entry.id);
@@ -210,9 +195,9 @@ async function handleSubmit(payload: EntryPayload) {
   const totalEntries = countLeadEntriesAcrossMonths(visible, monthColumns);
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-white to-emerald-50/30 py-8 px-4">
-      <div className="max-w-full mx-auto">
-        <div className="sticky top-0 z-20 mb-8">
+    <div className="h-screen  flex flex-col contents bg-gradient-to-br from-slate-50 via-white to-emerald-50/30 py-4 px-4 overflow-hidden">
+      <div className="max-w-full w-full mx-auto flex flex-col flex-1 min-h-0">
+        <div className="sticky top-0 z-20 mb-4 shrink-0">
           <div className="rounded-2xl border border-orange-200/60 bg-white/90 backdrop-blur-xl shadow-xl shadow-orange-100 px-6 py-4">
             <div className="flex flex-wrap items-center justify-between gap-5">
               {/* Left */}
@@ -223,7 +208,7 @@ async function handleSubmit(payload: EntryPayload) {
 
                 <div>
                   <h1 className="text-2xl font-bold text-slate-800">
-                    Enquiry Management Board
+                    Lead Assignment Board
                   </h1>
 
                   <p className="text-sm text-slate-500">
@@ -234,7 +219,6 @@ async function handleSubmit(payload: EntryPayload) {
 
               {/* Right */}
               <div className="flex flex-wrap items-center gap-3">
-                {/* Total Entries (actual leads-table entries, respects filter) */}
                 <div className="flex items-center gap-2 rounded-xl border bg-white px-4 py-3 shadow-sm hover:shadow-md transition">
                   <Users className="h-5 w-5 text-orange-600" />
                   <div>
@@ -243,7 +227,6 @@ async function handleSubmit(payload: EntryPayload) {
                   </div>
                 </div>
 
-                {/* Total Count (sum of leads, respects filter) */}
                 <div className="flex items-center gap-2 rounded-xl border bg-white px-4 py-3 shadow-sm hover:shadow-md transition">
                   <Calendar className="h-5 w-5 text-orange-600" />
                   <div>
@@ -297,7 +280,7 @@ async function handleSubmit(payload: EntryPayload) {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 flex-1 min-h-0">
           <BoardSection
             title="T-20 Tempo Traveller"
             icon={<Zap className="w-5 h-5 text-white" />}
@@ -405,7 +388,7 @@ async function handleSubmit(payload: EntryPayload) {
         </div>
       )}
 
-      {/* Success toast */}
+      {/* Toast */}
       {toast && (
         <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[70]">
           <div className="flex items-center gap-2 px-5 py-3 bg-slate-900 text-white rounded-full shadow-xl">
@@ -417,6 +400,7 @@ async function handleSubmit(payload: EntryPayload) {
     </div>
   );
 }
+
 type TableTheme = "orange" | "green";
 
 type ThemeClasses = {
@@ -441,44 +425,19 @@ const TABLE_THEME_CLASSES: { orange: ThemeClasses; green: ThemeClasses } = {
   },
 };
 
-
 const MONTH_COLUMN_COLORS: Record<
   TableTheme,
   { header: string; cell: string; border: string }[]
 > = {
   orange: [
-    {
-      header: "bg-amber-500 text-white",
-      cell: "bg-amber-100",
-      border: "border-grey-500",
-    },
-    {
-      header: "bg-orange-600 text-white",
-      cell: "bg-orange-100",
-      border: "border-grey-500",
-    },
-    {
-      header: "bg-red-500 text-white",
-      cell: "bg-red-100",
-      border: "border-grey-500",
-    },
+    { header: "bg-amber-500 text-white", cell: "bg-amber-100", border: "border-grey-500" },
+    { header: "bg-orange-600 text-white", cell: "bg-orange-100", border: "border-grey-500" },
+    { header: "bg-red-500 text-white", cell: "bg-red-100", border: "border-grey-500" },
   ],
   green: [
-    {
-      header: "bg-emerald-500 text-white",
-      cell: "bg-emerald-100",
-      border: "border-grey-500",
-    },
-    {
-      header: "bg-teal-600 text-white",
-      cell: "bg-teal-100",
-      border: "border-grey-500",
-    },
-    {
-      header: "bg-cyan-700 text-white",
-      cell: "bg-cyan-100",
-      border: "border-grey-500",
-    },
+    { header: "bg-emerald-500 text-white", cell: "bg-emerald-100", border: "border-grey-500" },
+    { header: "bg-teal-600 text-white", cell: "bg-teal-100", border: "border-grey-500" },
+    { header: "bg-cyan-700 text-white", cell: "bg-cyan-100", border: "border-grey-500" },
   ],
 };
 
@@ -487,20 +446,10 @@ function getMonthColor(theme: TableTheme, index: number) {
   return palette[index % palette.length];
 }
 
-
-function getNextMonthLabel(key: string) {
-  const [yearStr, monthStr] = key.split("-");
-  const year = Number(yearStr);
-  const month = Number(monthStr); // 1-12, already the next zero-indexed month
-  const d = new Date(year, month, 1);
-  return d.toLocaleString("en-US", { month: "short" }).toUpperCase();
-}
-
 function getStartTimeInMinutes(shift: string) {
   if (!shift) return Number.MAX_SAFE_INTEGER;
 
   const startTime = shift.split("-")[0].trim();
-
   const match = startTime.match(/(\d+):(\d+)\s*(am|pm)/i);
 
   if (!match) return Number.MAX_SAFE_INTEGER;
@@ -554,9 +503,11 @@ function BoardSection({
   const t = TABLE_THEME_CLASSES[tableTheme];
 
   return (
-    <div className="bg-white rounded-2xl shadow-xl shadow-slate-200/50 border border-slate-200/60 overflow-hidden flex-1 flex flex-col transition-all hover:shadow-2xl hover:shadow-slate-200/60">
+    // h-full + min-h-0 so the card fills its grid cell and can shrink
+    <div className="bg-white rounded-2xl shadow-xl shadow-slate-200/50 border border-slate-200/60 overflow-hidden h-full min-h-0 flex flex-col transition-all hover:shadow-2xl hover:shadow-slate-200/60">
+      {/* shrink-0 so the title block keeps its size */}
       <div
-        className={`bg-gradient-to-r ${bgGradient} px-6 py-4 border-b border-slate-200/60 `}
+        className={`bg-gradient-to-r ${bgGradient} px-6 py-4 border-b border-slate-200/60 shrink-0`}
       >
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
@@ -599,8 +550,9 @@ function BoardSection({
           <span className="opacity-60">New entry</span>
         </div>
       ) : (
-        <div className={`overflow-auto max-h-[420px] ${t.bg}`}>
-          <table className={`w-full border-collapse text-center ${t.bg}`}>
+        <div className={`overflow-auto flex-1 min-h-0 ${t.bg}`}>
+          {/* h-full so the table stretches to the bottom of the card */}
+          <table className={`w-full h-full border-collapse text-center ${t.bg}`}>
             <thead>
               <tr>
                 <th className={`border ${t.borderStrong} p-3 ${headerClass}`}>
@@ -621,8 +573,12 @@ function BoardSection({
                     </th>
                   );
                 })}
-                <th className={`border ${t.borderStrong} p-3 ${headerClass}`}>Overflow</th>
-<th className={`border ${t.borderStrong} p-3 ${headerClass}`}>Max Limit</th>
+                <th className={`border ${t.borderStrong} p-3 ${headerClass}`}>
+                  Overflow
+                </th>
+                <th className={`border ${t.borderStrong} p-3 ${headerClass}`}>
+                  Max Limit
+                </th>
                 <th
                   className={`border ${t.borderStrong} p-3 w-32 ${headerClass}`}
                 >
@@ -665,20 +621,30 @@ function BoardSection({
                       </td>
                     );
                   })}
+
                   <td className={`border ${t.borderSoft} p-3 text-center`}>
-  {e.overflow ? (
-    <>
-      <span className="font-bold text-slate-700">{e.overflow}</span>
-      <span className="font-semibold"> – {e.advisorName}</span>
-      <span className="text-red-500 font-bold"> ({e.overflowLead ?? 0})</span>
-    </>
-  ) : (
-    "-"
-  )}
-</td>
-<td className={`border ${t.borderSoft} p-3 text-center font-semibold`}>
-  {e.maxLimit ?? "-"}
-</td>
+                    {e.overflow ? (
+                      <>
+                        <span className="font-bold text-slate-700">
+                          {e.overflow}
+                        </span>
+                        <span className="font-semibold"> – {e.advisorName}</span>
+                        <span className="text-red-500 font-bold">
+                          {" "}
+                          ({e.overflowLead ?? 0})
+                        </span>
+                      </>
+                    ) : (
+                      "-"
+                    )}
+                  </td>
+
+                  <td
+                    className={`border ${t.borderSoft} p-3 text-center font-semibold`}
+                  >
+                    {e.maxLimit ?? "-"}
+                  </td>
+
                   <td className={`border ${t.borderSoft} p-3`}>
                     <div className="flex items-center justify-center gap-2">
                       <button
@@ -700,16 +666,20 @@ function BoardSection({
                   </td>
                 </tr>
               ))}
+
+              {/* Filler row: absorbs leftover height so the footer sits at the bottom */}
+              <tr className="h-full">
+                <td colSpan={monthColumns.length + 4} className={t.bg} />
+              </tr>
             </tbody>
+
             <tfoot>
               <tr>
                 <td className="border border-slate-300 p-3 text-center font-extrabold bg-white text-slate-800">
                   Total Leads
                 </td>
                 {monthColumns.map((col) => {
-                  // Same fix as sumLeadsAcrossMonths: coerce to Number so a
-                  // string lead value ("7") is added numerically instead of
-                  // being concatenated onto the running total as text.
+                  // Coerce to Number so string leads ("7") add numerically
                   const monthTotal = entries.reduce((sum, e) => {
                     const ml = getMonthLead(e, col.label);
                     const numericLead = ml ? Number(ml.lead) : 0;
@@ -728,7 +698,7 @@ function BoardSection({
                 })}
                 <td className="border border-slate-300 p-3 font-bold bg-white text-slate-800"></td>
                 <td className="border border-slate-300 p-3 bg-white"></td>
-<td className="border border-slate-300 p-3 bg-white"></td>
+                <td className="border border-slate-300 p-3 bg-white"></td>
               </tr>
             </tfoot>
           </table>

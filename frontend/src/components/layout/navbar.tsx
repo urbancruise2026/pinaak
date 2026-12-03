@@ -21,7 +21,7 @@ import {
   Headphones,
   ArrowLeftRight,
   BookOpen,
-  PhoneCall
+  Clock
 } from "lucide-react";
 import Image from "next/image";
 import userAvatar from "@/assets/images/user-pic.png";
@@ -37,6 +37,7 @@ import {
   showReport,
   setActiveSection,
 } from "@/store/navigationSlice";
+import { getShiftAccess } from "@/features/shift/shiftAccess";
 import { useRouter, usePathname } from "next/navigation";
 import { toast } from "react-toastify";
 import NotificationDropdown from "./NotificationDropdown";
@@ -717,6 +718,7 @@ export function Navbar() {
   const effectiveRole = getEffectiveRole(roleName, accessRole);
   const normalizedRole = normalizeRole(effectiveRole);
   const adminRole = effectiveRole;
+  const canSeeShift = getShiftAccess(currentUser).canView;
   const canSeeMaster = MASTER_ALLOWED_ROLES.includes(normalizedRole);
   const visibleMasterSections = useMemo(
     () =>
@@ -812,6 +814,14 @@ export function Navbar() {
     isCityManager ||
     isTeamLeader ||
     isTeamLeaderSales;
+
+  // Other Enquiry dropdown (form + manager in one menu)
+  const isOtherEnquiryActive =
+    activeLeadKey === "other-enquiry-form" ||
+    activeLeadKey === "other-enquiry-table";
+
+  const showOtherEnquiryDropdown =
+    canSubmitOtherEnquiry || canViewOtherEnquiryTable;
 
   const dashboardItems = DASHBOARD_ITEMS[normalizedRole] ?? [];
   const isDashboardActive = dashboardItems.some(
@@ -999,6 +1009,7 @@ export function Navbar() {
   );
 
   const isRulesActive = is("/dashboard/rules");
+  const isShiftActive = is("/dashboard/shift");
 
   return (
     <nav
@@ -1118,20 +1129,39 @@ export function Navbar() {
                     </button>
                   )}
 
-                {/* Other Enquiry (form) */}
-                {canSubmitOtherEnquiry && (
-                  <button
-                    type="button"
-                    onClick={() => handleLeadSelect("other-enquiry-form")}
-                    className={`inline-flex h-11 w-full items-center justify-start gap-2 whitespace-nowrap rounded-lg px-4 text-[15px] font-bold text-white shadow-md transition-colors duration-150 md:w-auto md:justify-center ${
-                      activeLeadKey === "other-enquiry-form"
-                        ? "bg-teal-700 ring-2 ring-teal-300"
-                        : "bg-gradient-to-r from-teal-600 to-cyan-600 hover:from-teal-700 hover:to-cyan-700"
-                    }`}
+                {/* Other Enquiry (form + manager in one dropdown) */}
+                {showOtherEnquiryDropdown && (
+                  <Dropdown
+                    open={openMenu === "other-enquiry-menu"}
+                    onToggle={() => toggle("other-enquiry-menu")}
+                    active={isOtherEnquiryActive}
+                    icon={<Plus size={17} />}
+                    label="Other Enquiry"
+                    panelTitle="Other Enquiry"
+                    tone="teal"
                   >
-                    <PhoneCall size={17} />
-                    <span>Other Enquiry</span>
-                  </button>
+                    {canSubmitOtherEnquiry && (
+                      <DropdownItem
+                        index={0}
+                        active={activeLeadKey === "other-enquiry-form"}
+                        onClick={() => handleLeadSelect("other-enquiry-form")}
+                        tone="teal"
+                      >
+                        Other Enquiry
+                      </DropdownItem>
+                    )}
+
+                    {canViewOtherEnquiryTable && (
+                      <DropdownItem
+                        index={1}
+                        active={activeLeadKey === "other-enquiry-table"}
+                        onClick={() => handleLeadSelect("other-enquiry-table")}
+                        tone="teal"
+                      >
+                        Enquiry Manager
+                      </DropdownItem>
+                    )}
+                  </Dropdown>
                 )}
 
                 {/* Lead Manager */}
@@ -1175,18 +1205,6 @@ export function Navbar() {
                       Lead Manager
                     </NavLink>
                   ))}
-
-                {/* Other Enquiry Manager (managers / TL / admin only) */}
-                {canViewOtherEnquiryTable && (
-                  <NavLink
-                    active={activeLeadKey === "other-enquiry-table"}
-                    onClick={() => handleLeadSelect("other-enquiry-table")}
-                    icon={<PhoneCall size={17} />}
-                    tone="teal"
-                  >
-                    Other Enquiry Manager
-                  </NavLink>
-                )}
 
                 {/* TL Tables */}
                 {isTeamLeader && (
@@ -1338,7 +1356,25 @@ export function Navbar() {
                 }`}
               >
                 <BookOpen size={17} className="flex-shrink-0" />
-                Rules
+                ASSIGN
+              </button>
+            )}
+
+            {canSeeShift && (
+              <button
+                type="button"
+                onClick={() => {
+                  router.push("/dashboard/shift");
+                  close();
+                }}
+                className={`inline-flex h-11 items-center gap-2 whitespace-nowrap rounded-lg px-4 text-[15px] font-semibold ring-1 ring-inset transition-colors duration-150 ${
+                  isShiftActive
+                    ? "bg-violet-500 text-white ring-violet-600 shadow-md shadow-violet-500/30"
+                    : "bg-violet-100 text-violet-700 ring-violet-200 hover:bg-violet-200"
+                }`}
+              >
+                <Clock size={17} className="flex-shrink-0" />
+                SHIFT
               </button>
             )}
 

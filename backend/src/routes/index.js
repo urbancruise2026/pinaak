@@ -25,6 +25,7 @@ import ivrRouter from "../module/IvrCalls/ivr.route.js";
 import { getIO } from "../socket/socket.js"
 import ivrWebhookRouter, { setIvrSocketGetter } from "../module/IvrCalls/ivr.webhook.js";
 import otherEnquiryRouter from "../module/otherEnquiry/otherEnquiry.routes.js";
+import shiftRoutes from "../module/Shift/shift.route.js";
 
 const allRoutes = (app) => {
   app.use("/api/v1/user", userRouter);
@@ -54,6 +55,7 @@ const allRoutes = (app) => {
   app.use("/api/v1/ivr/webhook", ivrWebhookRouter);
   app.use("/api/v1/ivr", ivrRouter);
   app.use("/api/v1/other-enquiry", otherEnquiryRouter);
+  app.use("/api/v1/shift", shiftRoutes);
 };
 
 export default allRoutes;

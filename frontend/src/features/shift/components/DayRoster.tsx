@@ -1,0 +1,257 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import {
+  AlertTriangle,
+  CalendarOff,
+  Clock,
+  PhoneIncoming,
+  PhoneOutgoing,
+  Users,
+} from "lucide-react";
+import type { ShiftAgent } from "../shiftApi";
+import {
+  DAYS_FULL,
+  DAYS_SHORT,
+  Slot,
+  SlotEntry,
+  buildRoster,
+  fmt12,
+  fmtRange,
+  fromMin,
+  officeFor,
+  purposeLabel,
+} from "../shiftUtils";
+
+const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0]; // Monday first
+
+export default function DayRoster({ agents }: { agents: ShiftAgent[] }) {
+  const today = new Date().getDay();
+  const [dow, setDow] = useState(today);
+
+  const roster = useMemo(() => buildRoster(agents, dow), [agents, dow]);
+
+  const now = new Date();
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+  const isToday = dow === today;
+
+  const noInbound = roster.slots.filter((s) => s.inbound.length === 0).length;
+
+  // Split the day into two halves, shown side by side
+  const half = Math.ceil(roster.slots.length / 2);
+  const firstHalf = roster.slots.slice(0, half);
+  const secondHalf = roster.slots.slice(half);
+
+  return (
+    <div className="space-y-4">
+      {/* Day tabs */}
+      <div className="flex flex-wrap gap-2 rounded-2xl border border-slate-200/60 bg-white p-2.5 shadow-sm">
+        {DAY_ORDER.map((d) => (
+          <button
+            key={d}
+            onClick={() => setDow(d)}
+            className={`rounded-xl px-5 py-1.5 text-sm font-bold transition ${
+              dow === d
+                ? "bg-orange-600 text-white shadow-lg shadow-orange-500/30"
+                : "bg-slate-100 text-slate-600 hover:bg-orange-50 hover:text-orange-600"
+            }`}
+          >
+            {DAYS_SHORT[d]}
+            {d === today && (
+              <span
+                className={`ml-1.5 text-[10px] font-bold uppercase ${
+                  dow === d ? "text-orange-100" : "text-orange-500"
+                }`}
+              >
+                Today
+              </span>
+            )}
+          </button>
+        ))}
+      </div>
+
+      {/* Summary */}
+      <div className="grid gap-3 lg:grid-cols-3">
+        <div className="rounded-2xl border border-slate-200/60 bg-white p-4 shadow-sm lg:col-span-2">
+          <p className="mb-2 flex items-center gap-2 font-bold text-slate-800">
+            <Users className="h-5 w-5 text-orange-600" />
+            Working on {DAYS_FULL[dow]}
+            <span className="rounded-full bg-orange-100 px-2 py-0.5 text-xs text-orange-700">
+              {roster.working.length}
+            </span>
+          </p>
+          {roster.working.length === 0 ? (
+            <p className="text-sm text-slate-400">No one is scheduled</p>
+          ) : (
+            <div className="flex flex-wrap gap-1.5">
+              {roster.working.map((a) => {
+                const o = officeFor(a, dow)!;
+                return (
+                  <span
+                    key={a.id}
+                    className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-sm"
+                  >
+                    <span className="font-semibold text-slate-800">{a.ivrName}</span>{" "}
+                    <span className="text-slate-500">{fmtRange(o.start, o.end)}</span>
+                  </span>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        <div className="rounded-2xl border border-slate-200/60 bg-white p-4 shadow-sm">
+          <p className="mb-2 flex items-center gap-2 font-bold text-slate-800">
+            <CalendarOff className="h-5 w-5 text-red-500" />
+            Week off
+            <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs text-red-700">
+              {roster.off.length}
+            </span>
+          </p>
+          {roster.off.length === 0 ? (
+            <p className="text-sm text-slate-400">No one is off</p>
+          ) : (
+            <div className="flex flex-wrap gap-1.5">
+              {roster.off.map((a) => (
+                <span
+                  key={a.id}
+                  className="rounded-lg bg-red-50 px-2.5 py-1 text-sm font-semibold text-red-700"
+                >
+                  {a.ivrName}
+                </span>
+              ))}
+            </div>
+          )}
+          {roster.noOffice.length > 0 && (
+            <p className="mt-2 text-xs text-amber-700">
+              Office timing not set: {roster.noOffice.map((a) => a.ivrName).join(", ")}
+            </p>
+          )}
+        </div>
+      </div>
+
+      {noInbound > 0 && (
+        <div className="flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2 text-sm font-semibold text-amber-800">
+          <AlertTriangle className="h-4 w-4" />
+          {noInbound} time {noInbound === 1 ? "slot has" : "slots have"} no one on
+          incoming calls
+        </div>
+      )}
+
+      {/* Day split in two halves, side by side */}
+      {roster.slots.length === 0 ? (
+        <div className="rounded-2xl border bg-white p-10 text-center text-slate-400">
+          Nothing scheduled for {DAYS_FULL[dow]}
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+          <SlotTable title="Morning Shift" slots={firstHalf} isToday={isToday} nowMin={nowMin} />
+          {secondHalf.length > 0 && (
+            <SlotTable title="Afternoon Shift" slots={secondHalf} isToday={isToday} nowMin={nowMin} />
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function SlotTable({
+  title,
+  slots,
+  isToday,
+  nowMin,
+}: {
+  title: string;
+  slots: Slot[];
+  isToday: boolean;
+  nowMin: number;
+}) {
+  const label = `${fmt12(fromMin(slots[0].start))} – ${fmt12(
+    fromMin(slots[slots.length - 1].end),
+  )}`;
+
+  return (
+    <div className="overflow-hidden rounded-2xl border border-slate-200/60 bg-white shadow-xl shadow-slate-200/50">
+      <div className="flex items-center gap-2 border-b border-orange-100 bg-orange-50/60 px-4 py-3 text-base font-bold text-slate-800">
+        <span className="flex h-8 w-8 items-center justify-center rounded-full bg-orange-100">
+          <Clock className="h-4 w-4 text-orange-600" />
+        </span>
+        {title} ({label})
+      </div>
+      <table className="w-full table-fixed border-collapse text-left">
+        <thead>
+          <tr className="bg-orange-700 text-xs text-white">
+            <th className="w-28 p-2 pl-4">Time</th>
+            <th className="p-2">
+              <span className="flex items-center gap-1.5">
+                <PhoneIncoming className="h-3.5 w-3.5" /> Incoming
+              </span>
+            </th>
+            <th className="p-2">
+              <span className="flex items-center gap-1.5">
+                <PhoneOutgoing className="h-3.5 w-3.5" /> Outbound
+              </span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {slots.map((s) => {
+            const isNow = isToday && nowMin >= s.start && nowMin < s.end;
+            return (
+              <tr
+                key={s.start}
+                className={`border-t border-slate-100 ${isNow ? "bg-orange-50" : ""}`}
+              >
+                <td className="p-2 pl-4 text-xs font-semibold text-slate-700">
+                  {fmt12(fromMin(s.start))}
+                  {isNow && (
+                    <span className="ml-1.5 rounded bg-orange-600 px-1 py-0.5 text-[9px] font-bold uppercase text-white">
+                      Now
+                    </span>
+                  )}
+                </td>
+                <td className="p-2">
+                  <Names entries={s.inbound} outbound={false} />
+                </td>
+                <td className="p-2">
+                  <Names entries={s.outbound} outbound />
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function Names({ entries, outbound }: { entries: SlotEntry[]; outbound: boolean }) {
+  if (entries.length === 0) {
+    return <span className="text-xs font-semibold text-red-400">No one</span>;
+  }
+
+  const chipClass = (e: SlotEntry) => {
+    if (!outbound) return "bg-blue-100 text-blue-800";
+    if (e.purpose === "last_day_missed") return "bg-amber-100 text-amber-800";
+    if (e.purpose === "corp_calling") return "bg-violet-100 text-violet-800";
+    return "bg-emerald-100 text-emerald-800";
+  };
+
+  return (
+    <div className="flex flex-wrap gap-1">
+      {entries.map((e) => (
+        <span
+          key={e.agent.id}
+          className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${chipClass(e)}`}
+        >
+          {e.agent.ivrName}
+          {outbound && e.purpose && (
+            <span className="ml-1 font-medium opacity-80">
+              ({purposeLabel(e.purpose)})
+            </span>
+          )}
+        </span>
+      ))}
+    </div>
+  );
+}
