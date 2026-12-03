@@ -5,6 +5,7 @@ import {
   listOtherEnquiriesController,
   getOtherEnquiryController,
   updateOtherEnquiryController,
+  completeOtherEnquiryController 
 } from "./otherEnquiry.controller.js";
 
 const router = Router();
@@ -15,5 +16,6 @@ router.route("/").post(createOtherEnquiryController);
 router.route("/").get(listOtherEnquiriesController);
 router.route("/:id").get(getOtherEnquiryController);
 router.route("/:id").put(updateOtherEnquiryController);
+router.route("/:id/complete").patch(completeOtherEnquiryController);
 
 export default router;

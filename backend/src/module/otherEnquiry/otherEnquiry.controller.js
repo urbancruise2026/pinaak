@@ -8,6 +8,7 @@ import {
   getOtherEnquiryById,
   insertOtherEnquiry,
   updateOtherEnquiry,
+  markOtherEnquiryComplete
 } from "./otherEnquiry.model.js";
 
 // Same normalisation idea as the frontend Navbar
@@ -71,6 +72,7 @@ const validate = (data) => {
   }
 };
 
+
 export const createOtherEnquiryController = asyncHandler(async (req, res) => {
   requireRole(req, CREATE_ROLES);
   validate(req.body);
@@ -112,3 +114,37 @@ export const updateOtherEnquiryController = asyncHandler(async (req, res) => {
     .status(200)
     .json(new ApiResponse(200, enquiry, "Enquiry updated successfully"));
 });
+const validateExtras = (data) => {
+  if (
+    data.callType === "VENDOR" &&
+    data.vendorContactNo &&
+    !/^[0-9+\-\s()]{6,20}$/.test(String(data.vendorContactNo).trim())
+  ) {
+    throw new ApiError(400, "Invalid vendor contact number");
+  }
+  if (
+    data.callType === "VENDOR" &&
+    data.vehicles !== undefined &&
+    data.vehicles !== null &&
+    !Array.isArray(data.vehicles)
+  ) {
+    throw new ApiError(400, "Vehicle details must be a list");
+  }
+  if (
+    data.callType === "SERVICES" &&
+    data.tripDate &&
+    !/^\d{4}-\d{2}-\d{2}$/.test(String(data.tripDate).trim())
+  ) {
+    throw new ApiError(400, "Invalid trip date");
+  }
+};
+
+export const completeOtherEnquiryController = asyncHandler(async (req, res) => {
+  requireRole(req, VIEW_ROLES);
+  const { updated, enquiry } = await markOtherEnquiryComplete(req.params.id, req.user?.id);
+  if (!enquiry) throw new ApiError(404, "Enquiry not found");
+  return res
+    .status(200)
+    .json(new ApiResponse(200, enquiry, updated ? "Marked as complete" : "Already completed"));
+});
+

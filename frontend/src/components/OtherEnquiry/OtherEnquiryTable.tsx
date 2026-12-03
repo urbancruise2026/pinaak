@@ -1,19 +1,22 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Eye, Pencil, X } from "lucide-react";
+import { CheckCircle2, Eye, Pencil, X } from "lucide-react";
 import { toast } from "react-toastify";
 import OtherEnquiryForm, {
   ACTION_OPTIONS,
   API_BASE,
   CALL_TYPE_OPTIONS,
   OtherEnquiry,
+  Vehicle,
 } from "./OtherEnquiryForm";
 
 type Row = OtherEnquiry & {
   id: number;
   fullName: string;
   createdAt: string;
+  status: "PENDING" | "COMPLETED";
+  completedAt?: string | null;
 };
 
 const labelOf = (opts: { value: string; label: string }[], v: string) =>
@@ -29,7 +32,7 @@ const actionText = (r: Row) =>
     ? `Other (${r.actionOther || "-"})`
     : labelOf(ACTION_OPTIONS, r.action);
 
-const fmt = (d: string) =>
+const fmt = (d?: string | null) =>
   d
     ? new Date(d).toLocaleString("en-IN", {
         timeZone: "Asia/Kolkata",
@@ -38,8 +41,31 @@ const fmt = (d: string) =>
       })
     : "-";
 
+const vehiclesText = (list?: Vehicle[]) =>
+  list && list.length
+    ? list
+        .map((v) =>
+          [v.vehicleType, v.vehicleNumber, v.seats && `${v.seats} seats`]
+            .filter(Boolean)
+            .join(" · "),
+        )
+        .join("\n")
+    : "-";
+
 const selectCls =
   "rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm focus:border-orange-500 focus:outline-none";
+
+const HEADERS = [
+  "Date",
+  "Name",
+  "Phone",
+  "Type of Call",
+  "Purpose",
+  "Action",
+  "Remarks",
+  "Status",
+  "Actions",
+];
 
 export default function OtherEnquiryTable() {
   const [rows, setRows] = useState<Row[]>([]);
@@ -50,8 +76,10 @@ export default function OtherEnquiryTable() {
   const [search, setSearch] = useState("");
   const [callType, setCallType] = useState("");
   const [action, setAction] = useState("");
+  const [status, setStatus] = useState("");
   const [viewRow, setViewRow] = useState<Row | null>(null);
   const [editRow, setEditRow] = useState<Row | null>(null);
+  const [completingId, setCompletingId] = useState<number | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -60,6 +88,7 @@ export default function OtherEnquiryTable() {
       if (search.trim()) qs.set("search", search.trim());
       if (callType) qs.set("callType", callType);
       if (action) qs.set("action", action);
+      if (status) qs.set("status", status);
 
       const res = await fetch(`${API_BASE}?${qs}`, { credentials: "include" });
       const json = await res.json();
@@ -73,13 +102,32 @@ export default function OtherEnquiryTable() {
     } finally {
       setLoading(false);
     }
-  }, [page, search, callType, action]);
+  }, [page, search, callType, action, status]);
 
   // debounce so typing in search doesn't fire a request per keystroke
   useEffect(() => {
     const t = setTimeout(load, 300);
     return () => clearTimeout(t);
   }, [load]);
+
+  const markComplete = async (r: Row) => {
+    if (!window.confirm(`Mark enquiry from ${r.fullName} as complete?`)) return;
+    setCompletingId(r.id);
+    try {
+      const res = await fetch(`${API_BASE}/${r.id}/complete`, {
+        method: "PATCH",
+        credentials: "include",
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json?.message || "Failed to update");
+      toast.success("Marked as complete");
+      load();
+    } catch (err: any) {
+      toast.error(err.message || "Something went wrong");
+    } finally {
+      setCompletingId(null);
+    }
+  };
 
   return (
     <div className="space-y-4 p-4">
@@ -127,6 +175,18 @@ export default function OtherEnquiryTable() {
               </option>
             ))}
           </select>
+          <select
+            className={selectCls}
+            value={status}
+            onChange={(e) => {
+              setPage(1);
+              setStatus(e.target.value);
+            }}
+          >
+            <option value="">All status</option>
+            <option value="PENDING">Pending</option>
+            <option value="COMPLETED">Completed</option>
+          </select>
         </div>
       </div>
 
@@ -134,25 +194,29 @@ export default function OtherEnquiryTable() {
         <table className="min-w-full text-sm">
           <thead className="bg-orange-100 text-left uppercase tracking-wider text-gray-900">
             <tr>
-              {["Date", "Name", "Phone", "Type of Call", "Purpose", "Action", "Remarks", "Actions"].map(
-                (h) => (
-                  <th key={h} className="px-4 py-3 font-bold">
-                    {h}
-                  </th>
-                ),
-              )}
+              {HEADERS.map((h) => (
+                <th key={h} className="px-4 py-3 font-bold">
+                  {h}
+                </th>
+              ))}
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-200 bg-white">
             {loading ? (
               <tr>
-                <td colSpan={8} className="px-4 py-8 text-center text-gray-500">
+                <td
+                  colSpan={HEADERS.length}
+                  className="px-4 py-8 text-center text-gray-500"
+                >
                   Loading...
                 </td>
               </tr>
             ) : rows.length === 0 ? (
               <tr>
-                <td colSpan={8} className="px-4 py-8 text-center text-gray-500">
+                <td
+                  colSpan={HEADERS.length}
+                  className="px-4 py-8 text-center text-gray-500"
+                >
                   No enquiries found
                 </td>
               </tr>
@@ -171,6 +235,17 @@ export default function OtherEnquiryTable() {
                     {r.remarks || "-"}
                   </td>
                   <td className="whitespace-nowrap px-4 py-3">
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
+                        r.status === "COMPLETED"
+                          ? "bg-green-100 text-green-700"
+                          : "bg-yellow-100 text-yellow-700"
+                      }`}
+                    >
+                      {r.status === "COMPLETED" ? "Completed" : "Pending"}
+                    </span>
+                  </td>
+                  <td className="whitespace-nowrap px-4 py-3">
                     <div className="flex gap-3">
                       <button
                         onClick={() => setViewRow(r)}
@@ -184,6 +259,16 @@ export default function OtherEnquiryTable() {
                       >
                         <Pencil size={16} className="mr-1" /> Edit
                       </button>
+                      {r.status !== "COMPLETED" && (
+                        <button
+                          onClick={() => markComplete(r)}
+                          disabled={completingId === r.id}
+                          className="flex items-center text-emerald-600 hover:text-emerald-900 disabled:opacity-50"
+                        >
+                          <CheckCircle2 size={16} className="mr-1" />
+                          {completingId === r.id ? "Saving..." : "Complete"}
+                        </button>
+                      )}
                     </div>
                   </td>
                 </tr>
@@ -221,12 +306,67 @@ export default function OtherEnquiryTable() {
             <Item label="Type of Call" value={callTypeText(viewRow)} />
             <Item label="Action" value={actionText(viewRow)} />
             <Item label="Date" value={fmt(viewRow.createdAt)} />
+            <Item
+              label="Status"
+              value={
+                viewRow.status === "COMPLETED"
+                  ? `Completed (${fmt(viewRow.completedAt)})`
+                  : "Pending"
+              }
+            />
             <div className="md:col-span-2">
               <Item label="Purpose of Call" value={viewRow.purpose} />
             </div>
             <div className="md:col-span-2">
               <Item label="Remarks" value={viewRow.remarks || "-"} />
             </div>
+
+            {viewRow.callType === "VENDOR" && (
+              <>
+                <Item label="Travel Company" value={viewRow.travelCompanyName || "-"} />
+                <Item label="Vendor Name" value={viewRow.vendorName || "-"} />
+                <Item label="Vendor Contact No" value={viewRow.vendorContactNo || "-"} />
+                <div className="md:col-span-2">
+                  <Item label="Address" value={viewRow.address || "-"} />
+                </div>
+                <div className="md:col-span-2">
+                  <Item label="Vehicles" value={vehiclesText(viewRow.vehicles)} />
+                </div>
+              </>
+            )}
+
+            {viewRow.callType === "SERVICES" && (
+              <>
+                <Item label="Client Name" value={viewRow.clientName || "-"} />
+                <Item label="TA Name" value={viewRow.taName || "-"} />
+                <Item label="BA Name" value={viewRow.baName || "-"} />
+                <Item label="Booking ID" value={viewRow.bookingId || "-"} />
+                <Item label="Trip Date" value={viewRow.tripDate || "-"} />
+                <div className="md:col-span-2">
+                  <Item label="Itinerary" value={viewRow.itinerary || "-"} />
+                </div>
+                <div className="md:col-span-2">
+                  <Item label="Issues" value={viewRow.issues || "-"} />
+                </div>
+              </>
+            )}
+
+            {viewRow.callType === "JOB" && (
+              <>
+                <Item label="Tech Stack" value={viewRow.techStack || "-"} />
+                <Item label="Job Role" value={viewRow.jobRole || "-"} />
+              </>
+            )}
+
+            {viewRow.callType === "COMPANY" && (
+              <>
+                <Item label="Company Name" value={viewRow.companyName || "-"} />
+                <Item label="Company Address" value={viewRow.companyAddress || "-"} />
+                <div className="md:col-span-2">
+                  <Item label="Other Info" value={viewRow.companyOtherInfo || "-"} />
+                </div>
+              </>
+            )}
           </dl>
         </Modal>
       )}
@@ -240,6 +380,23 @@ export default function OtherEnquiryTable() {
               callTypeOther: editRow.callTypeOther ?? "",
               actionOther: editRow.actionOther ?? "",
               remarks: editRow.remarks ?? "",
+              travelCompanyName: editRow.travelCompanyName ?? "",
+              address: editRow.address ?? "",
+              vendorName: editRow.vendorName ?? "",
+              vendorContactNo: editRow.vendorContactNo ?? "",
+              vehicles: editRow.vehicles ?? [],
+              techStack: editRow.techStack ?? "",
+              jobRole: editRow.jobRole ?? "",
+              companyName: editRow.companyName ?? "",
+              companyAddress: editRow.companyAddress ?? "",
+              companyOtherInfo: editRow.companyOtherInfo ?? "",
+              clientName: editRow.clientName ?? "",
+              taName: editRow.taName ?? "",
+              baName: editRow.baName ?? "",
+              bookingId: editRow.bookingId ?? "",
+              tripDate: editRow.tripDate ?? "",
+              itinerary: editRow.itinerary ?? "",
+              issues: editRow.issues ?? "",
             }}
             onCancel={() => setEditRow(null)}
             onSaved={() => {
