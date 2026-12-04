@@ -6,6 +6,7 @@ export function generateStaticParams() {
   return [
     "vendor",
     "vendor-table",
+    "vendor-pending",
     "vehicles",
     "vehicle-manager",
     "driver",

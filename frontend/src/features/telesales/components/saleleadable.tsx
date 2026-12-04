@@ -11,7 +11,7 @@ import Pagination from "@/components/ui/pagination";
 import LeadDetailsModel from "../../leads/components/LeadModel/leadTabledetailsmodel";
 import SwapSalesModal from "../../leads/components/LeadModel/SwapModel";
 import FollowUpTable from "../../leads/components/FollowUp/FollowUpTable";
-
+import DsrForm from "@/features/dsr/components/DsrForm";
 import {
   TABLE_BANNER_COLUMNS,
   BANNER_GROUP_LIGHT_BG_CLASS,
@@ -26,7 +26,13 @@ import {
   updateRealtimeAssignedLead,
 } from "@/features/user/accessSlice";
 
-import { Eye, Edit, RefreshCw, MessageCirclePlus } from "lucide-react";
+import {
+  Eye,
+  Edit,
+  RefreshCw,
+  MessageCirclePlus,
+  FileSpreadsheet,
+} from "lucide-react";
 import {
   useLeadColumns,
   type LeadColumn,
@@ -88,6 +94,8 @@ export default function LeadsTable() {
   const [selectedAdvisorId, setSelectedAdvisorId] = useState<number | null>(
     null,
   );
+  // DSR full-page mode state
+  const [dsrLead, setDsrLead] = useState<LeadRecord | null>(null);
   const [statusFilter, setStatusFilter] = useState<
     "All" | LeadRecord["status"]
   >("All");
@@ -318,6 +326,18 @@ export default function LeadsTable() {
           title="Rate Quotation"
         >
           💰{" "}
+        </button>
+
+        {/* DSR Button → full page (like Rate Quotation) */}
+        <button
+          onClick={(e) => {
+            e.stopPropagation();
+            setDsrLead(lead);
+          }}
+          className="px-2 py-1 text-xs font-semibold text-white bg-purple-600 rounded hover:bg-purple-700 flex items-center justify-center"
+          title="Add DSR"
+        >
+          <FileSpreadsheet size={14} />
         </button>
 
         {/* View Button */}
@@ -591,6 +611,23 @@ export default function LeadsTable() {
     );
   }
 
+  // ─── DSR mode (full page, same as Rate Quotation) ──────────────────────────
+  if (dsrLead) {
+    return (
+      <div className="w-full">
+        <div className="mb-3">
+          <button
+            type="button"
+            onClick={() => setDsrLead(null)}
+            className="px-4 py-2 text-sm font-semibold text-slate-700 bg-white border border-slate-300 rounded-lg shadow-sm hover:bg-slate-100"
+          >
+            ← Back to Leads
+          </button>
+        </div>
+        <DsrForm leadData={dsrLead} onEditComplete={() => setDsrLead(null)} />
+      </div>
+    );
+  }
   // ─── Main render ───────────────────────────────────────────────────────────
   return (
     <>

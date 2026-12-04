@@ -12,6 +12,7 @@ import {
   getAllAccessCitiesModel,
   updateVendorVerificationModel,
   getRegionByStateIdModel,
+  getVendorsMissingFieldsModel,
 } from "./vendor.model.js";
 
 /* ---------- Validation helpers ---------- */
@@ -306,3 +307,68 @@ export const getRegionByStateIdController = asyncHandler(async (req, res) => {
     ),
   );
 });
+
+// ================= MISSING FIELDS (saare vendors) =================
+// GET /vendors/missing-fields?onlyIncomplete=true
+export const getVendorsMissingFieldsController = asyncHandler(
+  async (req, res) => {
+    let vendors = await getVendorsMissingFieldsModel();
+
+    if (req.query.onlyIncomplete === "true") {
+      vendors = vendors.filter((v) => v.totalMissing > 0);
+    }
+
+    // summary: kis field me kitne vendors ka data missing hai
+    const summary = {};
+    const bump = (key) => (summary[key] = (summary[key] ?? 0) + 1);
+
+    for (const v of vendors) {
+      v.missing.vendor.forEach((f) => bump(`vendors.${f}`));
+      v.missing.personal.forEach((f) => bump(`vendor_personal.${f}`));
+      if (Array.isArray(v.missing.companies)) {
+        v.missing.companies.forEach((c) =>
+          c.missing.forEach((f) => bump(`vendor_companies.${f}`)),
+        );
+      }
+      if (Array.isArray(v.missing.garages)) {
+        v.missing.garages.forEach((g) =>
+          g.missing.forEach((f) => bump(`vendor_garages.${f}`)),
+        );
+      }
+      Object.entries(v.missing.contacts).forEach(([role, fields]) =>
+        fields.forEach((f) => bump(`contact.${role}.${f}`)),
+      );
+      v.missing.documents.forEach((d) => bump(`document.${d}`));
+    }
+
+    return res
+      .status(200)
+      .json(
+        new ApiResponse(
+          200,
+          { totalVendors: vendors.length, summary, vendors },
+          "Missing fields fetched successfully",
+        ),
+      );
+  },
+);
+
+// ================= MISSING FIELDS (ek vendor) =================
+// GET /vendors/:id/missing-fields
+export const getVendorMissingFieldsController = asyncHandler(
+  async (req, res) => {
+    const vendorId = Number(req.params.id);
+    if (!vendorId || isNaN(vendorId)) {
+      throw new ApiError(400, "Invalid Vendor ID");
+    }
+
+    const [vendor] = await getVendorsMissingFieldsModel(vendorId);
+    if (!vendor) throw new ApiError(404, "Vendor not found");
+
+    return res
+      .status(200)
+      .json(
+        new ApiResponse(200, { vendor }, "Missing fields fetched successfully"),
+      );
+  },
+);
