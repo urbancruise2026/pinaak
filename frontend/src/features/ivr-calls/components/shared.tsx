@@ -144,16 +144,16 @@ export const TH: React.FC<React.PropsWithChildren<{ right?: boolean; onSort?: ()
 // hover. Unknown numbers just show the number.
 // Click-to-call: MyOperator rings the agent first, then the customer.
 // Only rendered when the backend says click-to-call is switched on.
-export const CallButton: React.FC<{ phone: string }> = ({ phone }) => {
+export const CallButton: React.FC<{ phone: string; cc?: string }> = ({ phone, cc }) => {
   const { access } = useIvrState();
   const toast = useNotice();
   const [busy, setBusy] = React.useState(false);
   if (!access?.clickToCall) return null;
   const go = async () => {
-    if (busy || !window.confirm(`Call ${phone}? Your phone will ring first.`)) return;
+    if (busy || !window.confirm(`Call ${fullNumber(phone, cc)}? Your phone will ring first.`)) return;
     setBusy(true);
     try {
-      toast.success(await clickToCall(phone));
+      toast.success(await clickToCall(cc && phone.length <= 10 ? `+${cc}${phone}` : phone));
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Could not start the call");
     } finally {
@@ -173,14 +173,17 @@ export const CallButton: React.FC<{ phone: string }> = ({ phone }) => {
   );
 };
 
-export const ContactCell: React.FC<{ phone: string; contact: ContactInfo | null }> = ({ phone, contact }) =>
+// "+91 9661522858" (country code is only displayed; matching uses the last 10 digits)
+export const fullNumber = (phone: string, cc?: string) => (cc && phone.length <= 10 ? `+${cc} ${phone}` : phone);
+
+export const ContactCell: React.FC<{ phone: string; contact: ContactInfo | null; cc?: string }> = ({ phone, contact, cc }) =>
   contact?.name ? (
     <span className="inline-flex flex-col align-middle leading-tight">
       <span className="font-semibold text-slate-800">{contact.name}</span>
-      <span className="font-mono text-[11px] text-slate-500">{phone}</span>
+      <span className="font-mono text-[11px] text-slate-500">{fullNumber(phone, cc)}</span>
     </span>
   ) : (
-    <span className="font-mono">{phone}</span>
+    <span className="font-mono">{fullNumber(phone, cc)}</span>
   );
 
 const LEAD_STYLE: Record<string, string> = {

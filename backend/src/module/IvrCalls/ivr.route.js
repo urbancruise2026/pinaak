@@ -23,6 +23,7 @@ router.get("/missed/:uid/attempts", c.getMissedAttempts);
 // Breaks (per MyOperator agent)
 router.post("/click-to-call", c.clickToCall);
 router.get("/breaks/me", c.getMyBreak);
+router.get("/breaks/preview", c.previewMyBreak);
 router.post("/breaks/start", c.startMyBreak);
 router.post("/breaks/end", c.endMyBreak);
 router.get("/breaks", requireFull, c.getBreakReport);
@@ -40,7 +41,7 @@ router.put("/agents/:id/logins", requireManage, c.putAgentLogins);
 router.get("/staff-search", requireManage, c.searchStaff);
 
 // Sync + debug
-router.post("/sync", c.syncNow);
+router.post("/sync", requireFull, c.syncNow);
 router.get("/debug/sample", requireSuperAdmin, c.debugSample);
 router.get("/debug/codes", requireSuperAdmin, c.debugCodes);
 router.get("/debug/webhook-events", requireSuperAdmin, c.debugWebhookEvents);

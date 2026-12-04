@@ -36,3 +36,9 @@ export const BACKFILL_DAYS = Number(process.env.IVR_BACKFILL_DAYS) || 7;
 
 export const MYOPERATOR_BASE_URL =
   process.env.MYOPERATOR_BASE_URL || "https://developers.myoperator.co";
+
+// Break rules
+// Admins who get the "too many agents on break" pop-up (Pinaak staff ids), plus
+// MANAGE_STAFF_IDS. Extra ids can be added in .env: IVR_ALERT_STAFF_IDS=62,5
+export const BREAK_ALERT_AT = 3; // this many agents on break at once -> admin pop-up + orange
+export const BREAK_RED_AT = 4; // this many or more -> red

@@ -1,4 +1,5 @@
 // Pure helpers (no DB, no network) so they are easy to test.
+import { SUNDAY_END, SUNDAY_START, WORK_END, WORK_START } from "./ivr.constants.js";
 
 const IST_OFFSET_MIN = 330;
 const pad = (n) => String(n).padStart(2, "0");
@@ -51,6 +52,13 @@ export const normalizePhone = (value) => {
   return digits.length > 10 ? digits.slice(-10) : digits;
 };
 
+// "+919661522858" -> "91", "9661522858" -> null (no country code written).
+// Matching never uses this - it only decides what is SHOWN next to the number.
+export const countryCodeOf = (value) => {
+  const digits = String(value ?? "").replace(/\D/g, "").replace(/^0+/, "");
+  return digits.length > 10 ? digits.slice(0, digits.length - 10) : null;
+};
+
 // " Muskan,Mehak" -> ["Muskan", "Mehak"]
 export const splitAgents = (value) =>
   String(value ?? "")
@@ -74,4 +82,11 @@ export const parseDuration = (value) => {
 export const toInt = (value, fallback = 0) => {
   const n = Number.parseInt(value, 10);
   return Number.isFinite(n) ? n : fallback;
+};
+
+// Is this IST "YYYY-MM-DD HH:mm:ss" inside working hours (Mon-Sat / Sunday window)?
+export const isWorkingNow = (istStr) => {
+  const day = new Date(`${istStr.slice(0, 10)}T00:00:00Z`).getUTCDay(); // 0 = Sunday
+  const t = istStr.slice(11, 19);
+  return day === 0 ? t >= SUNDAY_START && t <= SUNDAY_END : t >= WORK_START && t <= WORK_END;
 };

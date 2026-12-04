@@ -118,6 +118,7 @@ export const upsertCalls = async (calls) => {
     c.source,
     c.callType,
     c.phone,
+    c.countryCode ?? null,
     c.callTime,
     c.via,
     c.direction,
@@ -132,11 +133,12 @@ export const upsertCalls = async (calls) => {
 
   await pool.query(
     `INSERT INTO ivr_call_logs
-       (uid, source, call_type, phone, call_time, via, direction, response,
+       (uid, source, call_type, phone, country_code, call_time, via, direction, response,
         missed_by, received_by, transferred_to, duration_sec, recording_file, raw_json)
      VALUES ?
      ON DUPLICATE KEY UPDATE
        phone = VALUES(phone),
+       country_code = COALESCE(VALUES(country_code), country_code),
        call_time = VALUES(call_time),
        direction = VALUES(direction),
        source = VALUES(source),
@@ -422,6 +424,7 @@ export const getCalls = async (filters, { page, limit, sort, order }) => {
     `SELECT
        c.uid,
        c.phone,
+       COALESCE(c.country_code, '91') AS countryCode,
        ${fmt("c.call_time")} AS callTime,
        c.via,
        c.direction,
@@ -607,7 +610,7 @@ export const getMissedCalls = async (
   const cte = `
     WITH base AS (
       SELECT
-        c.uid, c.phone, c.call_time AS ct,
+        c.uid, c.phone, COALESCE(c.country_code, '91') AS countryCode, c.call_time AS ct,
         ${fmt("c.call_time")} AS callTime,
         c.via, c.response, c.missed_by AS missedBy, c.duration_sec AS durationSec,
         (c.missed_by IS NULL OR c.missed_by = '') AS droppedInIvr,
@@ -624,7 +627,7 @@ export const getMissedCalls = async (
       LEFT JOIN ivr_missed_followups f ON f.call_uid = c.uid
       WHERE ${where.join(" AND ")}
     ),
-    eff AS (
+    eff0 AS (
       SELECT base.*,
         CASE
           WHEN manualStatus = 'connected' OR customerConnected > 0 OR ourConnected > 0 THEN 'connected'
@@ -632,6 +635,16 @@ export const getMissedCalls = async (
           ELSE 'missed'
         END AS followupStatus
       FROM base
+    ),
+    -- one row per number: its latest missed call + how many times it called (Nx)
+    eff AS (
+      SELECT t.* FROM (
+        SELECT eff0.*,
+               COUNT(*) OVER (PARTITION BY phone) AS repeatCount,
+               ${fmt("MIN(ct) OVER (PARTITION BY phone)")} AS firstCallTime,
+               ROW_NUMBER() OVER (PARTITION BY phone ORDER BY ct DESC, uid DESC) AS rn
+          FROM eff0
+      ) t WHERE t.rn = 1
     )`;
 
   const [[counts]] = await pool.query(
@@ -732,11 +745,13 @@ export const getMissedCalls = async (
     }
   }
 
-  const shaped = rows.map(({ ct, ...r }) => ({
+  const shaped = rows.map(({ ct, rn, ...r }) => ({
       ...r,
+      repeatCount: Number(r.repeatCount),
+      // "customer called Nx" = all the missed repeats + any later call that got through
+      customerCalls: Number(r.repeatCount) + Math.max(0, Number(r.customerCalls) - 1),
       droppedInIvr: Number(r.droppedInIvr),
       manualAttempts: Number(r.manualAttempts),
-      customerCalls: Number(r.customerCalls),
       customerConnected: Number(r.customerConnected),
       ourAttempts: Number(r.ourAttempts),
       ourConnected: Number(r.ourConnected),
@@ -953,6 +968,38 @@ export const getOpenBreakForAgent = async (agentId) => {
   return rows[0] || null;
 };
 
+// Everyone on break right now (all agents).
+export const getAllOpenBreaks = async () => {
+  const [rows] = await pool.query(
+    `SELECT ${OPEN_BREAK_COLS}, b.agent_name AS agentName FROM ivr_breaks b WHERE b.ended_at IS NULL ORDER BY b.started_at`,
+  );
+  return rows;
+};
+
+// Scheduled breaks from the Shift module: agentId -> [{label,start,end}].
+export const getShiftSlots = async (agentIds) => {
+  const out = new Map();
+  if (!agentIds.length) return out;
+  try {
+    const [rows] = await pool.query(
+      `SELECT agent_id AS agentId,
+              TIME_FORMAT(break1_start, '%H:%i') AS b1s, TIME_FORMAT(break1_end, '%H:%i') AS b1e,
+              TIME_FORMAT(break2_start, '%H:%i') AS b2s, TIME_FORMAT(break2_end, '%H:%i') AS b2e
+         FROM shift_agent_settings WHERE agent_id IN (?)`,
+      [agentIds],
+    );
+    for (const r of rows) {
+      const slots = [];
+      if (r.b1s && r.b1e) slots.push({ label: "Break", start: r.b1s, end: r.b1e });
+      if (r.b2s && r.b2e) slots.push({ label: "Tea break", start: r.b2s, end: r.b2e });
+      out.set(r.agentId, slots);
+    }
+  } catch (e) {
+    console.error("shift_agent_settings lookup failed:", e.message); // breaks still work without a schedule
+  }
+  return out;
+};
+
 export const getOpenBreaksForAgents = async (agentIds) => {
   if (!agentIds.length) return [];
   const [rows] = await pool.query(
@@ -1146,11 +1193,11 @@ export const learnAgentPhonesFromStoredEvents = async () => {
 export const insertCallFromWebhook = async (c) => {
   const [r] = await pool.query(
     `INSERT IGNORE INTO ivr_call_logs
-       (uid, source, call_type, phone, call_time, via, direction, response,
+       (uid, source, call_type, phone, country_code, call_time, via, direction, response,
         missed_by, received_by, transferred_to, duration_sec, recording_file, raw_json)
-     VALUES (?, 'webhook', NULL, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?)`,
+     VALUES (?, 'webhook', NULL, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?)`,
     [
-      c.uid, c.phone, c.callTime, c.via, c.direction, c.response,
+      c.uid, c.phone, c.countryCode ?? null, c.callTime, c.via, c.direction, c.response,
       c.missedAgents.join(", ") || null, c.receivedAgents.join(", ") || null,
       c.durationSec, c.recordingFile, c.rawJson,
     ],

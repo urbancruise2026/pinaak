@@ -22,6 +22,7 @@ import {
   calibrateCodes,
   fetchLogsPage,
   finishBreak,
+  getBreakPreview,
   getMyBreakState,
   listMyOperatorUsers,
   setReceiveCalls,
@@ -176,6 +177,15 @@ export const getMissedAttempts = asyncHandler(async (req, res) => {
 
 export const getMyBreak = asyncHandler(async (req, res) => {
   res.json(new ApiResponse(200, await getMyBreakState(req.user.id), "Break state fetched"));
+});
+
+export const previewMyBreak = asyncHandler(async (req, res) => {
+  const data = await getBreakPreview({
+    staffId: req.user.id,
+    agentId: req.query?.agentId ? toInt(req.query.agentId) : undefined,
+    isManager: canManage(req.user),
+  });
+  res.json(new ApiResponse(200, data, "Break preview"));
 });
 
 export const startMyBreak = asyncHandler(async (req, res) => {

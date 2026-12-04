@@ -8,6 +8,8 @@ import {
 import {
   formatIST,
   istStringToUnix,
+  countryCodeOf,
+  normalizePhone,
   nowIST,
   parseCallTime,
   parseDuration,
@@ -16,6 +18,7 @@ import {
 } from "./ivr.utils.js";
 import { ApiError } from "../../utils/ApiError.js";
 import * as model from "./ivr.model.js";
+import { describeBreak, getTeamBreaks, notifyIfCrowded, previewBreak } from "./ivr.breakrules.js";
 import { ensureAgents, getLatestCallTime, upsertCalls } from "./ivr.model.js";
 
 /* ------------------------------------------------------------------ */
@@ -163,7 +166,8 @@ export const normalizeEntry = (entry) => {
     uid: String(uid),
     source: get(o, "source", "Source") != null ? String(get(o, "source", "Source")) : null,
     callType: get(o, "type", "Type") != null ? String(get(o, "type", "Type")) : null,
-    phone: String(phone).trim(),
+    phone: normalizePhone(phone), // same 10-digit key as the webhook rows, so follow-up matching works with or without +91
+    countryCode: countryCodeOf(phone),
     callTime,
     via: get(o, "department_name", "Via", "via") ?? null,
     direction,
@@ -448,16 +452,29 @@ const resolveAgent = async ({ staffId, agentId, isManager, preferOpenBreak = fal
 export const getMyBreakState = async (staffId) => {
   const agents = await model.getAgentsForLogin(staffId);
   const open = await model.getOpenBreaksForAgents(agents.map((a) => a.id));
+  const nowStr = nowIST();
+  const slots = await model.getShiftSlots(agents.map((a) => a.id));
+  const team = await getTeamBreaks(nowStr);
   return {
     syncEnabled: breakSyncEnabled(),
     maxMinutes: BREAK_MAX_MIN,
-    agents: agents.map((a) => ({
-      id: a.id,
-      name: a.ivrName,
-      linked: Boolean(a.uuid),
-      openBreak: open.find((b) => b.agentId === a.id) || null,
-    })),
+    team, // everyone on break now, each with status green / orange / red
+    agents: agents.map((a) => {
+      const b = open.find((x) => x.agentId === a.id) || null;
+      return {
+        id: a.id,
+        name: a.ivrName,
+        linked: Boolean(a.uuid),
+        openBreak: b ? { ...b, info: describeBreak({ ...b, agentName: a.ivrName }, slots.get(a.id), nowStr) } : null,
+      };
+    }),
   };
+};
+
+// Shown before the break: who is already on break + this agent's schedule.
+export const getBreakPreview = async ({ staffId, agentId, isManager }) => {
+  const agent = await resolveAgent({ staffId, agentId, isManager });
+  return previewBreak(agent, nowIST());
 };
 
 // Break start: switch the agent off in MyOperator (if enabled + linked).
@@ -501,7 +518,13 @@ export const beginBreak = async ({ staffId, staffName, agentId, reason, isManage
     moState,
     moError,
   });
-  return { id, agent: agent.ivrName, moState, warning, autoEndMinutes: BREAK_MAX_MIN };
+  let crowd = null;
+  try {
+    crowd = await notifyIfCrowded(nowIST()); // admin pop-up when 3+ agents are on break
+  } catch (e) {
+    console.error("IVR break alert failed:", e.message);
+  }
+  return { id, agent: agent.ivrName, moState, warning, autoEndMinutes: BREAK_MAX_MIN, crowd };
 };
 
 // Put the agent back in MyOperator after a break (only if we blocked them).
@@ -533,13 +556,9 @@ export const finishBreak = async ({ staffId, agentId, isManager = false }) => {
   return { agent: agent.ivrName, ...r };
 };
 
-// Every minute: end over-long breaks, retry failed restores.
+// Every minute: retry failed restores. A break NEVER ends by itself any more -
+// it runs until the agent (or an admin) presses End break.
 export const breakWatchdog = async () => {
-  const cutoff = formatIST(new Date(Date.now() - BREAK_MAX_MIN * 60000));
-  for (const b of await model.getOpenBreaksStartedBefore(cutoff)) {
-    await model.endBreakById(b.id, nowIST());
-    await restoreAgent(b.id, b.agentId, b.staffId, b.moState);
-  }
   for (const b of await model.getBreaksPendingRestore()) {
     await restoreAgent(b.id, b.agentId, b.staffId, "restore_failed");
   }

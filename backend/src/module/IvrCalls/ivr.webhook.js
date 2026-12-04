@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import { Router } from "express";
 import { pool } from "../../config/mySqlDB.js";
-import { formatIST, normalizePhone, nowIST } from "./ivr.utils.js";
+import { countryCodeOf, formatIST, normalizePhone, nowIST } from "./ivr.utils.js";
 import {
   findContactByPhone,
   getAgentByPhone,
@@ -10,6 +10,7 @@ import {
   setAgentPhone,
   setCallVia,
 } from "./ivr.model.js";
+import { emitTo, setIvrSocketGetter } from "./ivr.socket.js";
 
 // MyOperator calls these URLs from their servers, so they sit OUTSIDE the
 // login check. Protection: a secret `key` in the URL (IVR_WEBHOOK_KEY in .env).
@@ -32,25 +33,11 @@ const safeEqual = (a, b) => {
    call.summary                                      -> learns agent phone + department names
    Rooms follow the existing pattern: user_<staffId>.                              */
 
-let getIO = null;
-// routes/index.js: setIvrSocketGetter(getIO)  (getIO from your socket file)
-export const setIvrSocketGetter = (fn) => {
-  getIO = fn;
-};
+export { setIvrSocketGetter };
 
 const sessions = new Map(); // call id -> { rooms:Set, contact, startedAt }
 const deptNames = new Map(); // department id -> name (learned from call.summary)
 const warned = new Set();
-
-const emitTo = (rooms, event, data) => {
-  try {
-    const io = getIO?.();
-    if (!io) return;
-    for (const r of rooms) io.to(r).emit(event, data);
-  } catch (e) {
-    console.error("IVR socket emit failed:", e.message);
-  }
-};
 
 const cleanSessions = () => {
   const cutoff = Date.now() - 15 * 60 * 1000;
@@ -66,7 +53,10 @@ const logCallEnd = async (body) => {
   const phone = normalizePhone(p.customer_number || body.customer_identifier);
   if (!uid || !phone || !started || Number.isNaN(started.getTime())) return;
 
-  const direction = String(p.direction || body.direction || "").toLowerCase();
+  // MyOperator's own call id tells the direction: cb8.* = incoming, d6.* = outgoing
+  // (the API/sync reports them this way). Trust it over the webhook's direction field.
+  const fromUid = String(uid).startsWith("d6.") ? "outgoing" : String(uid).startsWith("cb8.") ? "incoming" : "";
+  const direction = fromUid || String(p.direction || body.direction || "").toLowerCase();
   const status = String(p.status ?? "").toLowerCase();
   const response = status === "bridged" ? "connected" : status === "missed" ? "missed" : status || "unknown";
 
@@ -82,6 +72,7 @@ const logCallEnd = async (body) => {
   await insertCallFromWebhook({
     uid: String(uid),
     phone,
+    countryCode: countryCodeOf(p.customer_number || body.customer_identifier),
     callTime: formatIST(started),
     via: null, // department name arrives with call.summary
     direction,

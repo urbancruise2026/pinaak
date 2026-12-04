@@ -136,6 +136,14 @@ const HourChart: React.FC<{
                   {v}
                 </span>
               )}
+              {mode === "all" && m > 0 && (
+                <span
+                  className="pointer-events-none absolute left-1/2 z-10 hidden -translate-x-1/2 whitespace-nowrap rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-bold text-white group-hover:block"
+                  style={{ bottom: `calc(${height}% + 16px)` }}
+                >
+                  {m} {missedLabel.toLowerCase()}
+                </span>
+              )}
             </div>
           );
         })}
