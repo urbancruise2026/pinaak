@@ -3,15 +3,24 @@ import { lazy } from "@/lib/lazy";
 
 export const MASTER_TABS: Record<string, ComponentType<any>> = {
   vendor: lazy(() => import("@/features/vendors/components/VendorFormData")),
-  "vendor-table": lazy(() => import("@/features/vendors/components/vendortable")),
+  "vendor-table": lazy(
+    () => import("@/features/vendors/components/vendortable"),
+  ),
+  "vendor-pending": lazy(
+    () => import("@/features/vendors/components/vendorPendingDocument"),
+  ),
   vehicles: lazy(
-    () => import("@/features/vehicles/components/VehiclesMaster/vehiclesmasterTable"),
+    () =>
+      import("@/features/vehicles/components/VehiclesMaster/vehiclesmasterTable"),
   ),
   "vehicle-manager": lazy(
-    () => import("@/features/vehicles/components/VehiclesManager/VehicleManagerTable"),
+    () =>
+      import("@/features/vehicles/components/VehiclesManager/VehicleManagerTable"),
   ),
   driver: lazy(() => import("@/features/drivers/components/DriverFormData")),
-  "driver-table": lazy(() => import("@/features/drivers/components/drivertable")),
+  "driver-table": lazy(
+    () => import("@/features/drivers/components/drivertable"),
+  ),
   "customer-personal": lazy(
     () => import("@/features/customers/components/customerForm"),
   ),

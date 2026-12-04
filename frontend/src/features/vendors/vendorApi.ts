@@ -313,3 +313,97 @@ export const updateVendorVerificationAPI = async (
     );
   }
 };
+
+// ─────────────────────────────────────────────
+// Missing Fields Types
+// ─────────────────────────────────────────────
+
+export type CompanyMissing = {
+  id: number;
+  companyName: string | null;
+  missing: string[];
+};
+
+export type GarageMissing = {
+  id: number;
+  garageAddress: string | null;
+  missing: string[];
+};
+
+export type VendorMissingFields = {
+  vendorId: number;
+  venderCode: string | null;
+  name: string | null;
+  totalMissing: number;
+  missing: {
+    vendor: string[];
+    personal: string[];
+    // row na ho to backend string deta hai: "(koi company nahi hai)"
+    companies: CompanyMissing[] | string;
+    garages: GarageMissing[] | string;
+    contacts: Record<string, string[]>; // owner / ops_manager / accountant
+    documents: string[];
+  };
+};
+
+export type MissingFieldsSummary = Record<string, number>;
+
+export type MissingFieldsResponse = {
+  totalVendors: number;
+  summary: MissingFieldsSummary;
+  vendors: VendorMissingFields[];
+};
+
+// ─────────────────────────────────────────────
+// GET MISSING FIELDS (saare vendors)
+// ─────────────────────────────────────────────
+
+export const getVendorsMissingFieldsAPI = async (
+  onlyIncomplete = false,
+): Promise<MissingFieldsResponse> => {
+  try {
+    const response = await axiosInstance.get("/vendor/missing-fields", {
+      params: onlyIncomplete ? { onlyIncomplete: "true" } : undefined,
+    });
+
+    const data = response.data?.data;
+
+    return {
+      totalVendors: data?.totalVendors ?? 0,
+      summary: data?.summary ?? {},
+      vendors: data?.vendors ?? [],
+    };
+  } catch (error: any) {
+    console.error(
+      "Error fetching missing fields:",
+      error.response?.data || error.message,
+    );
+
+    throw new Error(
+      error.response?.data?.message || "Error fetching missing fields",
+    );
+  }
+};
+
+// ─────────────────────────────────────────────
+// GET MISSING FIELDS (ek vendor)
+// ─────────────────────────────────────────────
+
+export const getVendorMissingFieldsAPI = async (
+  id: number,
+): Promise<VendorMissingFields | null> => {
+  try {
+    const response = await axiosInstance.get(`/vendor/${id}/missing-fields`);
+
+    return response.data?.data?.vendor ?? null;
+  } catch (error: any) {
+    console.error(
+      "Error fetching vendor missing fields:",
+      error.response?.data || error.message,
+    );
+
+    throw new Error(
+      error.response?.data?.message || "Error fetching vendor missing fields",
+    );
+  }
+};
