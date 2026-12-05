@@ -1,4 +1,5 @@
 import { pool } from "../../config/mySqlDB.js";
+import { getStaffNames } from "./shift.hrms.js";
 
 export const DEFAULT_SUNDAY_START = "10:30";
 export const DEFAULT_SUNDAY_END = "18:30";
@@ -12,6 +13,7 @@ export const listAgentsWithSettings = async () => {
       a.ivr_name   AS ivrName,
       a.staff_name AS staffName,
       a.is_active  AS isActive,
+      s.hrms_staff_id AS hrmsStaffId,
       COALESCE(TIME_FORMAT(s.shift_start,  '%H:%i'), '')       AS shiftStart,
       COALESCE(TIME_FORMAT(s.shift_end,    '%H:%i'), '')       AS shiftEnd,
       COALESCE(TIME_FORMAT(s.sunday_start, '%H:%i'), '${DEFAULT_SUNDAY_START}') AS sundayStart,
@@ -23,7 +25,11 @@ export const listAgentsWithSettings = async () => {
       COALESCE(TIME_FORMAT(s.break2_end,   '%H:%i'), '')       AS break2End
     FROM ivr_agents a
     LEFT JOIN shift_agent_settings s ON s.agent_id = a.id
-    ORDER BY a.is_active DESC, a.ivr_name ASC
+    ORDER BY a.is_active DESC,
+             (s.shift_start IS NULL) ASC,
+             s.shift_start ASC,
+             s.shift_end ASC,
+             a.ivr_name ASC
   `);
 
   const [prios] = await pool.query(`
@@ -57,8 +63,18 @@ export const listAgentsWithSettings = async () => {
       .push({ type: w.type, purpose: w.purpose, start: w.start, end: w.end });
   }
 
+  // Names of linked HRMS staff. If HRMS is down the list still loads.
+  let staffNames = new Map();
+  try {
+    const ids = [...new Set(agents.map((a) => a.hrmsStaffId).filter(Boolean))];
+    staffNames = await getStaffNames(ids);
+  } catch (e) {
+    console.error("Shift: could not read HRMS staff names:", e.message);
+  }
+
   return agents.map((a) => ({
     ...a,
+    hrmsStaffName: a.hrmsStaffId ? (staffNames.get(a.hrmsStaffId) ?? null) : null,
     isActive: !!a.isActive,
     weekOff: String(a.weekOff)
       .split(",")
@@ -171,6 +187,14 @@ export const countCitiesByIds = async (ids) => {
     [ids],
   );
   return rows[0].c;
+};
+
+export const createAgent = async ({ ivrName, staffName }) => {
+  const [result] = await pool.query(
+    "INSERT INTO ivr_agents (ivr_name, staff_name, is_active) VALUES (?, ?, 1)",
+    [ivrName, staffName || null],
+  );
+  return result.insertId;
 };
 
 export const createCity = async (name) => {

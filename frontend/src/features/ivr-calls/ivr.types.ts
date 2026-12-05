@@ -46,6 +46,7 @@ export interface ContactInfo {
 export interface CallRow {
   uid: string;
   phone: string;
+  countryCode?: string; // "91" - shown only; matching uses the last 10 digits
   contact: ContactInfo | null;
   callTime: string; // "YYYY-MM-DD HH:mm:ss" IST
   via: string | null;
@@ -135,6 +136,7 @@ export interface AgentState {
 export interface MissedRow {
   uid: string;
   phone: string;
+  countryCode?: string;
   contact: ContactInfo | null;
   callTime: string;
   via: string | null;
@@ -151,6 +153,8 @@ export interface MissedRow {
   updatedAt: string | null;
   // later calls to / from the same number
   customerCalls: number; // customer called us again (includes this call)
+  repeatCount?: number; // missed calls from this number in the selected period (shown once)
+  firstCallTime?: string;
   customerConnected: number;
   customerConnectedAt: string | null;
   ourAttempts: number; // our agents called the customer
@@ -200,7 +204,50 @@ export interface BreakReport {
   summary: BreakAgentSummary[];
 }
 
+export type BreakLevel = "green" | "orange" | "red";
+
+export interface BreakSlot {
+  label: string; // "Break" | "Tea break"
+  start: string; // HH:MM
+  end: string;
+}
+
+// Running break compared with the Shift schedule:
+// green = inside the scheduled time, orange = outside it, red = over the end of the slot.
+export interface BreakInfo {
+  status: BreakLevel;
+  minutes: number;
+  overMinutes?: number;
+  slot: BreakSlot | null;
+  message: string;
+}
+
+export interface TeamBreak extends BreakInfo {
+  breakId: number;
+  agentId: number;
+  agentName: string;
+  startedAt: string;
+}
+
+export interface BreakPreview {
+  onBreak: TeamBreak[];
+  total: number; // including this agent
+  level: "none" | "orange" | "red";
+  message: string | null;
+  mySlots: BreakSlot[];
+  mySchedule: { status: "green" | "orange"; message: string };
+}
+
+export interface BreakAlert {
+  level: "orange" | "red";
+  count: number;
+  at: string;
+  message: string;
+  agents: { agentName: string; startedAt: string; status: BreakLevel; message: string }[];
+}
+
 export interface OpenBreak {
+  info?: BreakInfo;
   id: number;
   agentId: number;
   staffName: string | null;
@@ -219,10 +266,12 @@ export interface MyBreakAgent {
 export interface MyBreakState {
   syncEnabled: boolean;
   maxMinutes: number;
+  team?: TeamBreak[];
   agents: MyBreakAgent[];
 }
 
 export interface BreakActionResult {
+  crowd?: BreakAlert | null;
   agent: string;
   moState: string | null;
   warning: string | null;
@@ -292,4 +341,33 @@ export interface AttemptRow {
   staffName: string | null;
   note: string | null;
   attemptedAt: string;
+}
+
+// ---- live board (admins) ----
+export type LiveState = "on_call" | "calling" | "ringing" | "break" | "free";
+
+export interface LiveAgent {
+  id: number;
+  name: string;
+  state: LiveState;
+  call: { phone: string; name: string | null; direction: string; since: string } | null;
+  break: { startedAt: string; status: BreakLevel; message: string } | null;
+}
+
+export interface LiveCall {
+  callId: string;
+  direction: string;
+  phone: string;
+  name: string | null;
+  department: string | null;
+  state: "on_call" | "calling" | "ringing" | "in_ivr";
+  startedAt: string;
+  agents: { id: number; name: string; state: string }[];
+}
+
+export interface LiveStatus {
+  at: string;
+  counts: { onCall: number; ringing: number; onBreak: number; free: number };
+  agents: LiveAgent[];
+  calls: LiveCall[];
 }

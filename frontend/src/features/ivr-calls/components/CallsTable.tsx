@@ -96,7 +96,7 @@ const CallsTable: React.FC<Props> = ({ page, onPage, sort, onSort }) => {
               <tr key={c.uid} className="border-t hover:bg-gray-50">
                 <td className="whitespace-nowrap px-3 py-2">{date}</td>
                 <td className="whitespace-nowrap px-3 py-2">{time}</td>
-                <td className="whitespace-nowrap px-3 py-2"><ContactCell phone={c.phone} contact={c.contact} /><CallButton phone={c.phone} /></td>
+                <td className="whitespace-nowrap px-3 py-2"><ContactCell phone={c.phone} cc={c.countryCode} contact={c.contact} /><CallButton phone={c.phone} cc={c.countryCode} /></td>
                 <td className="px-3 py-2"><LeadCell contact={c.contact} /></td>
                 <td className="px-3 py-2">
                   <span

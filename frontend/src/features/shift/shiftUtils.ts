@@ -23,7 +23,28 @@ export const CALL_PURPOSES: { value: CallPurpose; label: string }[] = [
   { value: "", label: "General outbound" },
   { value: "last_day_missed", label: "Last day missed" },
   { value: "corp_calling", label: "Corp calling" },
+  { value: "gac", label: "GAC" },
+  { value: "gaq", label: "GAQ" },
+  { value: "whatsapp", label: "WhatsApp" },
 ];
+
+/** Chip colour per outbound option (blue/emerald are the defaults). */
+export const purposeClass = (p: CallPurpose | undefined, fallback: string) => {
+  switch (p) {
+    case "last_day_missed":
+      return "bg-amber-100 text-amber-800";
+    case "corp_calling":
+      return "bg-violet-100 text-violet-800";
+    case "gac":
+      return "bg-rose-100 text-rose-800";
+    case "gaq":
+      return "bg-cyan-100 text-cyan-800";
+    case "whatsapp":
+      return "bg-lime-100 text-lime-800";
+    default:
+      return fallback;
+  }
+};
 
 export const purposeLabel = (p?: CallPurpose) =>
   p ? (CALL_PURPOSES.find((x) => x.value === p)?.label ?? "") : "";
@@ -115,12 +136,18 @@ export function validateDraft(d: ShiftAgentPayload): string | null {
     }
   }
 
-  const sorted = [...d.callWindows]
-    .filter((w) => w.start && w.end)
-    .sort((a, b) => toMin(a.start) - toMin(b.start));
-  for (let i = 1; i < sorted.length; i++) {
-    if (toMin(sorted[i].start) < toMin(sorted[i - 1].end)) {
-      return "Call duty times overlap (one agent can't do incoming and outbound together)";
+  // Overlap is only checked inside the same type: an agent can take
+  // incoming and outbound at the same time.
+  for (const type of ["inbound", "outbound"] as const) {
+    const sorted = d.callWindows
+      .filter((w) => w.type === type && w.start && w.end)
+      .sort((a, b) => toMin(a.start) - toMin(b.start));
+    for (let i = 1; i < sorted.length; i++) {
+      if (toMin(sorted[i].start) < toMin(sorted[i - 1].end)) {
+        return type === "inbound"
+          ? "Two incoming times overlap"
+          : "Two outbound times overlap";
+      }
     }
   }
 
@@ -213,4 +240,27 @@ export function buildRoster(agents: ShiftAgent[], dow: number) {
   }
 
   return { working, off, noOffice, slots };
+}
+
+/* ---------- current week (Monday to Sunday) as dates ---------- */
+
+const ymd = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(
+    d.getDate(),
+  ).padStart(2, "0")}`;
+
+/** Dates of this week keyed by day of week (0 = Sun ... 6 = Sat). */
+export function weekDates() {
+  const base = new Date();
+  base.setHours(0, 0, 0, 0);
+  const monday = new Date(base);
+  monday.setDate(base.getDate() - ((base.getDay() + 6) % 7));
+
+  const byDow: Record<number, string> = {};
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(monday);
+    d.setDate(monday.getDate() + i);
+    byDow[d.getDay()] = ymd(d);
+  }
+  return { from: ymd(monday), to: byDow[0], byDow };
 }

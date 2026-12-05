@@ -90,8 +90,13 @@ const Row: React.FC<{ row: MissedRow; canEdit: boolean; onChanged: () => void }>
     <tr className={`border-t border-l-4 ${STATUS_STYLE[row.followupStatus].badge.split(" ")[2]}`}>
       <td className="whitespace-nowrap px-3 py-2">
         {date} <span className="text-gray-500">{t}</span>
+        {(row.repeatCount ?? 1) > 1 && (
+          <span className="mt-0.5 block text-[11px] text-gray-500">
+            <b className="text-red-600">{row.repeatCount}x</b> missed, first {row.firstCallTime?.slice(11, 16)}
+          </span>
+        )}
       </td>
-      <td className="whitespace-nowrap px-3 py-2"><ContactCell phone={row.phone} contact={row.contact} /><CallButton phone={row.phone} /></td>
+      <td className="whitespace-nowrap px-3 py-2"><ContactCell phone={row.phone} cc={row.countryCode} contact={row.contact} /><CallButton phone={row.phone} cc={row.countryCode} /></td>
       <td className="px-3 py-2"><LeadCell contact={row.contact} /></td>
       <td className="px-3 py-2 text-gray-600">{row.via || "-"}</td>
       <td className="px-3 py-2">

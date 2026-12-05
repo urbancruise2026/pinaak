@@ -14,6 +14,7 @@ import {
 import { isValidDate, nowIST, todayIST, toInt } from "./ivr.utils.js";
 import { accessLevel, canManage } from "./ivr.access.js";
 import { listWebhookEvents } from "./ivr.webhook.js";
+import { getLiveStatus } from "./ivr.live.js";
 import { learnAgentPhonesFromStoredEvents } from "./ivr.model.js";
 import {
   beginBreak,
@@ -22,6 +23,7 @@ import {
   calibrateCodes,
   fetchLogsPage,
   finishBreak,
+  getBreakPreview,
   getMyBreakState,
   listMyOperatorUsers,
   setReceiveCalls,
@@ -178,6 +180,15 @@ export const getMyBreak = asyncHandler(async (req, res) => {
   res.json(new ApiResponse(200, await getMyBreakState(req.user.id), "Break state fetched"));
 });
 
+export const previewMyBreak = asyncHandler(async (req, res) => {
+  const data = await getBreakPreview({
+    staffId: req.user.id,
+    agentId: req.query?.agentId ? toInt(req.query.agentId) : undefined,
+    isManager: canManage(req.user),
+  });
+  res.json(new ApiResponse(200, data, "Break preview"));
+});
+
 export const startMyBreak = asyncHandler(async (req, res) => {
   const reason = req.body?.reason ? String(req.body.reason).trim().slice(0, 255) : null;
   const result = await beginBreak({
@@ -319,6 +330,11 @@ export const searchStaff = asyncHandler(async (req, res) => {
 
 export const getDepartments = asyncHandler(async (req, res) => {
   res.json(new ApiResponse(200, await model.listDepartments(), "Departments fetched"));
+});
+
+// Admin / SEO TL: who is ringing, on a call, on break or free right now.
+export const getLive = asyncHandler(async (req, res) => {
+  res.json(new ApiResponse(200, await getLiveStatus(nowIST()), "Live calls"));
 });
 
 // Super admin: last webhook payloads exactly as MyOperator sent them.

@@ -345,8 +345,8 @@ export default function AgentEditModal({ agent, cities, onClose, onSave }: Props
             </div>
             <Hint>
               Same times apply on every working day. On Sunday they are cut down to
-              the Sunday timing. For outbound, pick &quot;Last day missed&quot; or
-              &quot;Corp calling&quot; to mark a special calling time.
+              the Sunday timing. For outbound, pick a special type (Last day missed, Corp
+              calling, GAC, GAQ or WhatsApp) to mark that calling time.
             </Hint>
           </Section>
 

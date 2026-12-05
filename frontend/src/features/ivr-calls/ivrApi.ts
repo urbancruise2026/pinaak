@@ -3,6 +3,8 @@ import { getErrorMessage } from "@/lib/getErrorMessage";
 import type { ApiResponse } from "@/types/api";
 import type {
   AccessMapAgent,
+  BreakPreview,
+  LiveStatus,
   CallSort,
   AgentsResult,
   AttemptRow,
@@ -139,6 +141,22 @@ export const getAccess = async (): Promise<IvrAccess> => {
   } catch (error: unknown) {
     throw new Error(getErrorMessage(error, "Failed to fetch access"));
   }
+};
+
+export const getBreakPreview = async (agentId?: number): Promise<BreakPreview> => {
+  try {
+    const { data } = await axiosInstance.get<ApiResponse<BreakPreview>>("/ivr/breaks/preview", {
+      params: clean({ agentId }),
+    });
+    return data.data;
+  } catch (error: unknown) {
+    throw new Error(getErrorMessage(error, "Failed to check break status"));
+  }
+};
+
+export const getLiveStatus = async (): Promise<LiveStatus> => {
+  const { data } = await axiosInstance.get<ApiResponse<LiveStatus>>("/ivr/live");
+  return data.data;
 };
 
 export const getMyBreak = async (): Promise<MyBreakState> => {
