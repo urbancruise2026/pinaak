@@ -7,6 +7,24 @@ import { normalizePhone, nowIST } from "./ivr.utils.js";
 const FMT = "%Y-%m-%d %H:%i:%s";
 const fmt = (col) => `DATE_FORMAT(${col}, '${FMT}')`;
 
+// Callback matching compares the last 10 digits of the number. When the generated column
+// ivr_call_logs.phone_key exists (sql/ivr_phone_key.sql) it is used, so rows saved as
+// "+91 98765-43210", "919876543210" or "9876543210" all match whatever way they were stored.
+let phoneKeyCol = null;
+export const phoneKey = async () => {
+  if (phoneKeyCol) return phoneKeyCol;
+  try {
+    const [r] = await pool.query(
+      `SELECT COUNT(*) AS n FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'ivr_call_logs' AND COLUMN_NAME = 'phone_key'`,
+    );
+    phoneKeyCol = Number(r?.[0]?.n) > 0 ? "phone_key" : "phone";
+  } catch {
+    phoneKeyCol = "phone";
+  }
+  return phoneKeyCol;
+};
+
 // SUM()/COALESCE(SUM()) come back from mysql2 as DECIMAL strings ("5").
 // Convert every numeric-looking value to a real number for the API.
 const numberify = (row) =>
@@ -447,6 +465,7 @@ export const getCalls = async (filters, { page, limit, sort, order }) => {
 };
 
 export const getSummary = async (filters) => {
+  const K = await phoneKey();
   const { where, params } = buildCallFilters(filters);
   const w = where.join(" AND ");
 
@@ -517,9 +536,9 @@ export const getSummary = async (filters) => {
      FROM (
        SELECT (
          COALESCE(f.status = 'connected', 0)
-         OR EXISTS (SELECT 1 FROM ivr_call_logs x WHERE x.phone = c.phone AND x.direction = 'incoming'
+         OR EXISTS (SELECT 1 FROM ivr_call_logs x WHERE x.${K} = c.${K} AND x.direction = 'incoming'
                       AND x.response = 'connected' AND x.call_time > c.call_time)
-         OR EXISTS (SELECT 1 FROM ivr_call_logs x WHERE x.phone = c.phone AND x.direction = 'outgoing'
+         OR EXISTS (SELECT 1 FROM ivr_call_logs x WHERE x.${K} = c.${K} AND x.direction = 'outgoing'
                       AND x.response = 'connected' AND x.call_time > c.call_time)
        ) AS resolved
        FROM ivr_call_logs c
@@ -592,6 +611,7 @@ export const getMissedCalls = async (
   { page, limit },
   nowStr,
 ) => {
+  const K = await phoneKey();
   const base = buildCallFilters({ from, to, agent, hours, search, timeFrom, timeTo, department });
   const where = [
     ...base.where,
@@ -603,14 +623,14 @@ export const getMissedCalls = async (
   if (droppedInIvr === false) where.push("(c.missed_by IS NOT NULL AND c.missed_by <> '')");
 
   const later = (dir, connectedOnly) =>
-    `FROM ivr_call_logs x WHERE x.phone = c.phone AND x.direction = '${dir}'
+    `FROM ivr_call_logs x WHERE x.${K} = c.${K} AND x.direction = '${dir}'
        AND x.call_time ${dir === "incoming" && !connectedOnly ? ">=" : ">"} c.call_time
        ${connectedOnly ? "AND x.response = 'connected'" : ""}`;
 
   const cte = `
     WITH base AS (
       SELECT
-        c.uid, c.phone, COALESCE(c.country_code, '91') AS countryCode, c.call_time AS ct,
+        c.uid, c.phone, c.${K} AS phoneKey, COALESCE(c.country_code, '91') AS countryCode, c.call_time AS ct,
         ${fmt("c.call_time")} AS callTime,
         c.via, c.response, c.missed_by AS missedBy, c.duration_sec AS durationSec,
         (c.missed_by IS NULL OR c.missed_by = '') AS droppedInIvr,
@@ -640,9 +660,9 @@ export const getMissedCalls = async (
     eff AS (
       SELECT t.* FROM (
         SELECT eff0.*,
-               COUNT(*) OVER (PARTITION BY phone) AS repeatCount,
-               ${fmt("MIN(ct) OVER (PARTITION BY phone)")} AS firstCallTime,
-               ROW_NUMBER() OVER (PARTITION BY phone ORDER BY ct DESC, uid DESC) AS rn
+               COUNT(*) OVER (PARTITION BY phoneKey) AS repeatCount,
+               ${fmt("MIN(ct) OVER (PARTITION BY phoneKey)")} AS firstCallTime,
+               ROW_NUMBER() OVER (PARTITION BY phoneKey ORDER BY ct DESC, uid DESC) AS rn
           FROM eff0
       ) t WHERE t.rn = 1
     )`;
@@ -1232,5 +1252,75 @@ export const logClickCall = async ({ staffId, agentId, phone, referenceId, ok, r
     );
   } catch (e) {
     console.error("IVR click-call log failed:", e.message);
+  }
+};
+
+// ---- agent renamed in MyOperator ------------------------------------------------
+// The agent is the same person (same MyOperator uuid), only the name changed. Keep ONE agent
+// row (phone, logins, breaks, shift settings stay) and rewrite the old name in the history.
+const replaceInList = (col) => {
+  const wrapped = `CONCAT(', ', ${col}, ', ')`;
+  const swapped = `REPLACE(${wrapped}, CONCAT(', ', ?, ', '), CONCAT(', ', ?, ', '))`;
+  return `SUBSTRING(${swapped}, 3, CHAR_LENGTH(${swapped}) - 4)`;
+};
+
+export const renameAgentByUuid = async (uuid, newName) => {
+  const name = String(newName ?? "").trim();
+  if (!uuid || !name) return null;
+
+  const [found] = await pool.query(
+    `SELECT id, ivr_name AS ivrName FROM ivr_agents WHERE myoperator_uuid = ? LIMIT 1`,
+    [uuid],
+  );
+  const agent = found[0];
+  if (!agent || agent.ivrName === name) return null; // unknown agent or nothing changed
+  const oldName = agent.ivrName;
+
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+
+    // A row with the new name may already exist (created from the first call the new name took).
+    const [dups] = await conn.query(
+      `SELECT id, myoperator_uuid AS uuid FROM ivr_agents WHERE LOWER(ivr_name) = LOWER(?) AND id <> ?`,
+      [name, agent.id],
+    );
+    for (const d of dups) {
+      if (d.uuid && d.uuid !== uuid) throw new Error(`"${name}" already belongs to another MyOperator user`);
+      await conn.query(`UPDATE IGNORE ivr_login_map SET agent_id = ? WHERE agent_id = ?`, [agent.id, d.id]);
+      await conn.query(`DELETE FROM ivr_login_map WHERE agent_id = ?`, [d.id]);
+      await conn.query(`UPDATE ivr_breaks SET agent_id = ? WHERE agent_id = ?`, [agent.id, d.id]);
+      try {
+        await conn.query(`UPDATE ivr_click_calls SET agent_id = ? WHERE agent_id = ?`, [agent.id, d.id]);
+      } catch (e) {
+        if (e.code !== "ER_NO_SUCH_TABLE") throw e; // click-to-call log not created yet
+      }
+      await conn.query(`DELETE FROM ivr_agents WHERE id = ?`, [d.id]);
+    }
+
+    await conn.query(`UPDATE ivr_agents SET ivr_name = ? WHERE id = ?`, [name, agent.id]);
+    await conn.query(`UPDATE ivr_breaks SET agent_name = ? WHERE agent_id = ?`, [name, agent.id]);
+
+    // per-call agent rows (unique per call/name/role)
+    await conn.query(`UPDATE IGNORE ivr_call_agents SET agent_name = ? WHERE agent_name = ?`, [name, oldName]);
+    await conn.query(`DELETE FROM ivr_call_agents WHERE agent_name = ?`, [oldName]);
+
+    // "Missed by / Received by / Transferred to" are ", "-separated name lists on each call
+    for (const col of ["missed_by", "received_by", "transferred_to"]) {
+      await conn.query(
+        `UPDATE ivr_call_logs
+            SET ${col} = ${replaceInList(col)}
+          WHERE LOCATE(CONCAT(', ', ?, ', '), CONCAT(', ', ${col}, ', ')) > 0`,
+        [oldName, name, oldName, name, oldName],
+      );
+    }
+
+    await conn.commit();
+    return { id: agent.id, from: oldName, to: name };
+  } catch (e) {
+    await conn.rollback();
+    throw e;
+  } finally {
+    conn.release();
   }
 };

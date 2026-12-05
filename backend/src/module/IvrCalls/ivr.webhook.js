@@ -7,10 +7,12 @@ import {
   getAgentByPhone,
   getLoginStaffIds,
   insertCallFromWebhook,
+  renameAgentByUuid,
   setAgentPhone,
   setCallVia,
 } from "./ivr.model.js";
 import { emitTo, setIvrSocketGetter } from "./ivr.socket.js";
+import { trackLive } from "./ivr.live.js";
 
 // MyOperator calls these URLs from their servers, so they sit OUTSIDE the
 // login check. Protection: a secret `key` in the URL (IVR_WEBHOOK_KEY in .env).
@@ -92,6 +94,9 @@ export const handleCallEvent = async (body) => {
   const callId = body?.session_id;
   if (!type || !callId) return;
 
+  // live board for admins (all directions); never blocks anything else
+  trackLive(body, (id) => deptNames.get(id)).catch((e) => console.error("IVR live track failed:", e.message));
+
   if (type === "call.end") {
     try {
       await logCallEnd(body);
@@ -104,6 +109,10 @@ export const handleCallEvent = async (body) => {
     const dept = (body.payload?.legs ?? []).map((l) => l?.department?.name).find(Boolean);
     if (dept && body.payload?.id) await setCallVia(String(body.payload.id), dept);
     for (const leg of body.payload?.legs ?? []) {
+      if (leg?.agent?.uuid && leg?.agent?.name) {
+        // agent renamed in MyOperator -> same agent here, history renamed too
+        await renameAgentByUuid(leg.agent.uuid, leg.agent.name).catch((e) => console.error("IVR agent rename failed:", e.message));
+      }
       if (leg?.agent?.contact) await setAgentPhone({ uuid: leg.agent.uuid, name: leg.agent.name, phone: leg.agent.contact });
       if (leg?.department?.id) deptNames.set(leg.department.id, leg.department.name);
     }

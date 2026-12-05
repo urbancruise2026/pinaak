@@ -15,6 +15,9 @@ import {
   Plus,
   RefreshCw,
   Search,
+  Link2,
+  UserPlus,
+  X,
 } from "lucide-react";
 import {
   CallPurpose,
@@ -23,12 +26,23 @@ import {
   ShiftCity,
   fetchShiftAgents,
   fetchShiftCities,
+  fetchShiftAbsences,
+  ShiftAbsence,
   saveShiftAgent,
   createShiftCity,
+  createShiftAgent,
   updateShiftCity,
 } from "../shiftApi";
 import { getShiftAccess } from "../shiftAccess";
-import { DAYS_SHORT, fmtRange, fmtWindow, toMin } from "../shiftUtils";
+import {
+  DAYS_SHORT,
+  fmtRange,
+  fmtWindow,
+  purposeClass,
+  toMin,
+  weekDates,
+} from "../shiftUtils";
+import LinkStaffModal from "./LinkStaffModal";
 import AgentEditModal from "./AgentEditModal";
 import DayRoster from "./DayRoster";
 
@@ -49,6 +63,12 @@ export default function ShiftBoard() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [newCity, setNewCity] = useState("");
+  const [addOpen, setAddOpen] = useState(false);
+  const [newAgent, setNewAgent] = useState({ ivrName: "", staffName: "" });
+  const [addError, setAddError] = useState("");
+  const [adding, setAdding] = useState(false);
+  const [absences, setAbsences] = useState<ShiftAbsence[]>([]);
+  const [linkingId, setLinkingId] = useState<number | null>(null);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [toast, setToast] = useState<{ text: string; ok: boolean } | null>(null);
 
@@ -66,6 +86,13 @@ export default function ShiftBoard() {
       const [a, c] = await Promise.all([fetchShiftAgents(), fetchShiftCities()]);
       setAgents(a);
       setCities(c);
+      // Leave / absent days come from HRMS; the page still works without them
+      try {
+        const w = weekDates();
+        setAbsences(await fetchShiftAbsences(w.from, w.to));
+      } catch {
+        setAbsences([]);
+      }
     } catch (e) {
       showToast(errMsg(e, "Failed to load data"), false);
     } finally {
@@ -82,7 +109,23 @@ export default function ShiftBoard() {
     [cities],
   );
 
-  const visibleAgents = agents.filter((a) => {
+  // Sorted by shift timing (earliest start first), agents with no timing last
+  const sortedAgents = useMemo(
+    () =>
+      [...agents].sort((a, b) => {
+        if (a.isActive !== b.isActive) return a.isActive ? -1 : 1;
+        const as = a.shiftStart ? toMin(a.shiftStart) : Infinity;
+        const bs = b.shiftStart ? toMin(b.shiftStart) : Infinity;
+        if (as !== bs) return as < bs ? -1 : 1;
+        const ae = a.shiftEnd ? toMin(a.shiftEnd) : Infinity;
+        const be = b.shiftEnd ? toMin(b.shiftEnd) : Infinity;
+        if (ae !== be) return ae < be ? -1 : 1;
+        return a.ivrName.localeCompare(b.ivrName);
+      }),
+    [agents],
+  );
+
+  const visibleAgents = sortedAgents.filter((a) => {
     const q = search.trim().toLowerCase();
     if (!q) return true;
     return (
@@ -101,6 +144,31 @@ export default function ShiftBoard() {
       prev.map((a) => (a.id === agent.id ? { ...a, ...payload } : a)),
     );
     showToast(`${agent.ivrName} saved`);
+  }
+
+  async function handleAddAgent() {
+    if (!canEdit) return;
+    const ivrName = newAgent.ivrName.trim();
+    if (!ivrName) {
+      setAddError("Agent name is required");
+      return;
+    }
+    setAdding(true);
+    setAddError("");
+    try {
+      await createShiftAgent({
+        ivrName,
+        staffName: newAgent.staffName.trim() || undefined,
+      });
+      setAddOpen(false);
+      setNewAgent({ ivrName: "", staffName: "" });
+      showToast(`${ivrName} added`);
+      await load();
+    } catch (e) {
+      setAddError(errMsg(e, "Failed to add agent"));
+    } finally {
+      setAdding(false);
+    }
   }
 
   async function handleAddCity() {
@@ -140,8 +208,8 @@ export default function ShiftBoard() {
   const colCount = canEdit ? 7 : 6;
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-white to-orange-50/30 py-6 px-4">
-      <div className="mx-auto max-w-[1400px] space-y-5">
+    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-white to-orange-50/30 py-6 px-3 sm:px-6">
+      <div className="mx-auto max-w-none space-y-5">
         {/* Header */}
         <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-orange-200/60 bg-white px-6 py-4 shadow-lg shadow-orange-100">
           <div className="flex items-center gap-4">
@@ -183,6 +251,18 @@ export default function ShiftBoard() {
               <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
               Refresh
             </button>
+            {canEdit && (
+              <button
+                onClick={() => {
+                  setAddError("");
+                  setAddOpen(true);
+                }}
+                className="flex items-center gap-2 rounded-xl bg-orange-600 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-orange-500/30 hover:bg-orange-700"
+              >
+                <UserPlus className="h-4 w-4" />
+                Add Agent
+              </button>
+            )}
           </div>
         </div>
 
@@ -201,7 +281,7 @@ export default function ShiftBoard() {
             Loading...
           </div>
         ) : tab === "roster" ? (
-          <DayRoster agents={agents} />
+          <DayRoster agents={agents} absences={absences} />
         ) : (
           <>
             {/* Cities */}
@@ -298,7 +378,13 @@ export default function ShiftBoard() {
                           <td className="p-3 pl-5">
                             <p className="font-semibold text-slate-800">{a.ivrName}</p>
                             <p className="text-xs text-slate-500">
-                              {a.staffName || "Not linked to staff"}
+                              {a.hrmsStaffName ? (
+                                <span className="inline-flex items-center gap-1 font-semibold text-emerald-700">
+                                  <Link2 className="h-3 w-3" /> {a.hrmsStaffName}
+                                </span>
+                              ) : (
+                                a.staffName || "Not linked to staff"
+                              )}
                             </p>
                             {!a.isActive && (
                               <span className="mt-1 inline-block rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-bold uppercase text-slate-500">
@@ -391,6 +477,14 @@ export default function ShiftBoard() {
                           {canEdit && (
                             <td className="p-3 pr-5 text-center">
                               <button
+                                onClick={() => setLinkingId(a.id)}
+                                className="mb-2 inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:border-orange-300 hover:text-orange-600"
+                              >
+                                <Link2 className="h-4 w-4" />{" "}
+                                {a.hrmsStaffId ? "Linked" : "Link"}
+                              </button>
+                              <br />
+                              <button
                                 onClick={() => setEditingId(a.id)}
                                 className="inline-flex items-center gap-1.5 rounded-lg bg-orange-600 px-4 py-2 text-sm font-semibold text-white shadow transition hover:bg-orange-700"
                               >
@@ -417,6 +511,76 @@ export default function ShiftBoard() {
           onClose={() => setEditingId(null)}
           onSave={(payload) => saveAgent(editingAgent, payload)}
         />
+      )}
+
+      {linkingId !== null && canEdit && agents.find((a) => a.id === linkingId) && (
+        <LinkStaffModal
+          agent={agents.find((a) => a.id === linkingId)!}
+          onClose={() => setLinkingId(null)}
+          onDone={async (msg) => {
+            setLinkingId(null);
+            showToast(msg);
+            await load();
+          }}
+        />
+      )}
+
+      {addOpen && canEdit && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
+            <div className="mb-4 flex items-center justify-between">
+              <h2 className="flex items-center gap-2 text-lg font-bold text-slate-800">
+                <UserPlus className="h-5 w-5 text-orange-600" /> Add Agent
+              </h2>
+              <button
+                onClick={() => setAddOpen(false)}
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <label className="mb-1 block text-sm font-semibold text-slate-600">
+              Agent name *
+            </label>
+            <input
+              autoFocus
+              value={newAgent.ivrName}
+              onChange={(e) => setNewAgent((p) => ({ ...p, ivrName: e.target.value }))}
+              onKeyDown={(e) => e.key === "Enter" && handleAddAgent()}
+              className="mb-3 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-orange-400 focus:ring-2 focus:ring-orange-100"
+            />
+            <label className="mb-1 block text-sm font-semibold text-slate-600">
+              Staff name (optional)
+            </label>
+            <input
+              value={newAgent.staffName}
+              onChange={(e) => setNewAgent((p) => ({ ...p, staffName: e.target.value }))}
+              onKeyDown={(e) => e.key === "Enter" && handleAddAgent()}
+              className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-orange-400 focus:ring-2 focus:ring-orange-100"
+            />
+            <p className="mt-2 text-xs text-slate-400">
+              Set office timing, breaks and calls with Edit after adding.
+            </p>
+            {addError && (
+              <p className="mt-3 text-sm font-semibold text-red-600">{addError}</p>
+            )}
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                onClick={() => setAddOpen(false)}
+                className="rounded-xl border px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleAddAgent}
+                disabled={adding}
+                className="rounded-xl bg-orange-600 px-5 py-2 text-sm font-semibold text-white hover:bg-orange-700 disabled:opacity-60"
+              >
+                {adding ? "Adding..." : "Add"}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {toast && (
@@ -468,11 +632,12 @@ function Windows({
   if (list.length === 0) return <span className="text-sm text-slate-400">—</span>;
 
   const pillClass = (purpose?: CallPurpose) => {
-    if (purpose === "last_day_missed") return "bg-amber-100 text-amber-800";
-    if (purpose === "corp_calling") return "bg-violet-100 text-violet-800";
-    return tone === "blue"
-      ? "bg-blue-100 text-blue-800"
-      : "bg-emerald-100 text-emerald-800";
+    return purposeClass(
+      purpose,
+      tone === "blue"
+        ? "bg-blue-100 text-blue-800"
+        : "bg-emerald-100 text-emerald-800",
+    );
   };
 
   return (

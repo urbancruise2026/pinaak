@@ -153,6 +153,8 @@ export interface MissedRow {
   updatedAt: string | null;
   // later calls to / from the same number
   customerCalls: number; // customer called us again (includes this call)
+  repeatCount?: number; // missed calls from this number in the selected period (shown once)
+  firstCallTime?: string;
   customerConnected: number;
   customerConnectedAt: string | null;
   ourAttempts: number; // our agents called the customer
@@ -339,4 +341,33 @@ export interface AttemptRow {
   staffName: string | null;
   note: string | null;
   attemptedAt: string;
+}
+
+// ---- live board (admins) ----
+export type LiveState = "on_call" | "calling" | "ringing" | "break" | "free";
+
+export interface LiveAgent {
+  id: number;
+  name: string;
+  state: LiveState;
+  call: { phone: string; name: string | null; direction: string; since: string } | null;
+  break: { startedAt: string; status: BreakLevel; message: string } | null;
+}
+
+export interface LiveCall {
+  callId: string;
+  direction: string;
+  phone: string;
+  name: string | null;
+  department: string | null;
+  state: "on_call" | "calling" | "ringing" | "in_ivr";
+  startedAt: string;
+  agents: { id: number; name: string; state: string }[];
+}
+
+export interface LiveStatus {
+  at: string;
+  counts: { onCall: number; ringing: number; onBreak: number; free: number };
+  agents: LiveAgent[];
+  calls: LiveCall[];
 }

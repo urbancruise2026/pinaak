@@ -14,6 +14,7 @@ import {
 import { isValidDate, nowIST, todayIST, toInt } from "./ivr.utils.js";
 import { accessLevel, canManage } from "./ivr.access.js";
 import { listWebhookEvents } from "./ivr.webhook.js";
+import { getLiveStatus } from "./ivr.live.js";
 import { learnAgentPhonesFromStoredEvents } from "./ivr.model.js";
 import {
   beginBreak,
@@ -329,6 +330,11 @@ export const searchStaff = asyncHandler(async (req, res) => {
 
 export const getDepartments = asyncHandler(async (req, res) => {
   res.json(new ApiResponse(200, await model.listDepartments(), "Departments fetched"));
+});
+
+// Admin / SEO TL: who is ringing, on a call, on break or free right now.
+export const getLive = asyncHandler(async (req, res) => {
+  res.json(new ApiResponse(200, await getLiveStatus(nowIST()), "Live calls"));
 });
 
 // Super admin: last webhook payloads exactly as MyOperator sent them.

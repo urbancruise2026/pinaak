@@ -410,14 +410,20 @@ export const syncMyOperatorUsers = async ({ add = [] } = {}) => {
 
   const linked = [];
   const unmatched = [];
+  const renames = [];
   for (const u of users) {
     const name = userName(u);
     const uuid = userUuid(u);
     if (!name || !uuid) continue;
+    const renamed = await model.renameAgentByUuid(uuid, name).catch((e) => {
+      console.error("IVR agent rename failed:", e.message);
+      return null;
+    });
+    if (renamed) renames.push(renamed);
     const n = await model.setAgentUuidByName(name, uuid);
     (n > 0 ? linked : unmatched).push({ name, uuid });
   }
-  return { totalUsers: users.length, linked, unmatched };
+  return { totalUsers: users.length, linked, unmatched, renamed: renames };
 };
 
 // Which MyOperator agent does this login mean? A Pinaak login may control

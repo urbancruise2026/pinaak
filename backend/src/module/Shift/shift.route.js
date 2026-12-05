@@ -3,6 +3,10 @@ import { verifyJWT } from "../../middlewares/auth.middleware.js";
 import {
   getAgents,
   saveAgent,
+  addAgent,
+  searchHrmsStaff,
+  linkAgentStaff,
+  getAbsences,
   getCities,
   addCity,
   editCity,
@@ -55,8 +59,12 @@ router.use(verifyJWT);
 // View
 router.get("/agents", requireViewer, getAgents);
 router.get("/cities", requireViewer, getCities);
+router.get("/absences", requireViewer, getAbsences);
 
 // Edit (admin only)
+router.get("/hrms-staff", requireAdmin, searchHrmsStaff);
+router.post("/agents", requireAdmin, addAgent);
+router.put("/agents/:agentId/link", requireAdmin, linkAgentStaff);
 router.put("/agents/:agentId", requireAdmin, saveAgent);
 router.post("/cities", requireAdmin, addCity);
 router.put("/cities/:id", requireAdmin, editCity);

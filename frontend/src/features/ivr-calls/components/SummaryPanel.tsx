@@ -121,7 +121,7 @@ const HourChart: React.FC<{
           const height = v > 0 ? Math.max(6, (v / max) * 100) : 0;
           const m = mode === "all" ? Math.min(missed[h] ?? 0, v) : 0;
           return (
-            <div key={h} className="group relative flex h-full flex-1 items-end" title={`${hh(h)}:00 - ${hh(h)}:59`}>
+            <div key={h} className="group relative flex h-full flex-1 items-end">
               <div
                 className={`relative w-full overflow-hidden rounded-t-sm ${mode === "all" ? base : v > 0 ? miss : "bg-slate-200"}`}
                 style={{ height: v > 0 ? `${height}%` : "2px" }}
@@ -136,14 +136,12 @@ const HourChart: React.FC<{
                   {v}
                 </span>
               )}
-              {mode === "all" && m > 0 && (
-                <span
-                  className="pointer-events-none absolute left-1/2 z-10 hidden -translate-x-1/2 whitespace-nowrap rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-bold text-white group-hover:block"
-                  style={{ bottom: `calc(${height}% + 16px)` }}
-                >
-                  {m} {missedLabel.toLowerCase()}
-                </span>
-              )}
+              <span
+                className="pointer-events-none absolute left-1/2 z-10 hidden -translate-x-1/2 whitespace-nowrap rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-bold text-white group-hover:block"
+                style={{ bottom: `calc(${v > 0 ? height : 0}% + 16px)` }}
+              >
+                {missed[h] ?? 0} {missedLabel.toLowerCase()}
+              </span>
             </div>
           );
         })}

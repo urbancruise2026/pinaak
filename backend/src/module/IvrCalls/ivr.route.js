@@ -36,6 +36,7 @@ router.post("/agents/sync-myoperator", requireManage, c.syncMyOperatorUsersCtl);
 router.put("/agents/:id/receive-calls", requireManage, c.testReceiveCalls);
 
 // Which Pinaak login controls which MyOperator agent
+router.get("/live", requireManage, c.getLive);
 router.get("/access-map", requireManage, c.getAccessMap);
 router.put("/agents/:id/logins", requireManage, c.putAgentLogins);
 router.get("/staff-search", requireManage, c.searchStaff);

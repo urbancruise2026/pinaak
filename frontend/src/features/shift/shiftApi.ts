@@ -3,7 +3,13 @@ import api from "@/lib/axioInstance";
 export type CallType = "inbound" | "outbound";
 
 // Only used on outbound times. "" = general outbound.
-export type CallPurpose = "" | "last_day_missed" | "corp_calling";
+export type CallPurpose =
+  | ""
+  | "last_day_missed"
+  | "corp_calling"
+  | "gac"
+  | "gaq"
+  | "whatsapp";
 
 export type CallWindow = {
   type: CallType;
@@ -17,6 +23,10 @@ export type ShiftAgent = {
   ivrName: string;
   staffName: string | null;
   isActive: boolean;
+
+  // Link to the HRMS staff record (uc_staff.id)
+  hrmsStaffId: number | null;
+  hrmsStaffName: string | null;
 
   // Office timing (Mon-Sat). Sunday has its own timing, default 10:30 - 18:30
   shiftStart: string; // "HH:MM" or ""
@@ -83,4 +93,55 @@ export async function updateShiftCity(
   data: { name?: string; isActive?: boolean },
 ) {
   await api.put(`/shift/cities/${id}`, data);
+}
+
+export async function createShiftAgent(payload: {
+  ivrName: string;
+  staffName?: string;
+}): Promise<number> {
+  const res = await api.post("/shift/agents", payload);
+  return res.data.data.id;
+}
+
+export type HrmsStaff = {
+  id: number;
+  employeeId: string | null;
+  name: string;
+  workShift: string | null;
+  shiftTiming: string | null;
+  weeklyOff: string | null;
+  parsed: { start: string | null; end: string | null; weekOff: number[] | null };
+};
+
+export type ShiftAbsence = {
+  agentId: number;
+  date: string; // YYYY-MM-DD
+  kind: "leave" | "absent";
+  leaveType: string;
+  half: boolean;
+};
+
+export async function searchHrmsStaff(q: string): Promise<HrmsStaff[]> {
+  const res = await api.get("/shift/hrms-staff", { params: { q } });
+  return res.data.data;
+}
+
+export async function linkShiftAgent(
+  agentId: number,
+  hrmsStaffId: number | null,
+  sync = true,
+): Promise<{ synced: { timing: boolean; weekOff: boolean } }> {
+  const res = await api.put(`/shift/agents/${agentId}/link`, {
+    hrmsStaffId,
+    sync,
+  });
+  return res.data.data;
+}
+
+export async function fetchShiftAbsences(
+  from: string,
+  to: string,
+): Promise<ShiftAbsence[]> {
+  const res = await api.get("/shift/absences", { params: { from, to } });
+  return res.data.data;
 }
