@@ -62,6 +62,27 @@ interface ApiResponse<T> {
   count?: number;
   message?: string;
 }
+
+export const GAC_ACTIONS = [
+  "RFQ",
+  "Lost",
+  "Ringing",
+  "Call back",
+  "Other",
+] as const;
+
+export type GacAction = (typeof GAC_ACTIONS)[number];
+
+export interface WebsiteGacRecord {
+  id: number;
+  name: string;
+  country_code: string;
+  phone: string;
+  city: string;
+  action: GacAction | null; // 🆕
+  created_at: string;
+  is_read: number;
+}
 // ─── CREATE WEBSITE GAC ──────────────────────────────────────
 
 export const createWebsiteGacApi = async (
@@ -253,6 +274,32 @@ export const markTripBookingReadApi = async (id: number): Promise<void> => {
         error.response?.data?.error ||
         error.message ||
         "Failed to mark trip booking as read",
+    );
+  }
+};
+
+// 🆕 ─── UPDATE WEBSITE GAC ACTION ─────────────────────────────
+
+export const updateWebsiteGacActionApi = async (
+  id: number,
+  action: GacAction,
+): Promise<{ id: number; action: GacAction }> => {
+  try {
+    await axiosInstance.patch(`/website-gac/gac/${id}/action`, { action });
+
+    // server ka string id use mat karo, original number id return karo
+    return { id, action };
+  } catch (error: any) {
+    console.error(
+      "❌ Update Website GAC Action Error:",
+      error.response?.data || error.message,
+    );
+
+    throw new Error(
+      error.response?.data?.message ||
+        error.response?.data?.error ||
+        error.message ||
+        "Failed to update action",
     );
   }
 };

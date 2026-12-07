@@ -12,8 +12,9 @@ import {
   WebsiteGacRecord,
   markWebsiteGacReadApi,
   markTripBookingReadApi,
+  updateWebsiteGacActionApi, // 🆕
+  GacAction, // 🆕
 } from "./websiteApi";
-
 // ─────────────────────────────────────────────
 // STATE
 // ─────────────────────────────────────────────
@@ -140,6 +141,21 @@ export const markTripBookingReadThunk = createAsyncThunk(
   },
 );
 
+// 🆕 UPDATE WEBSITE GAC ACTION
+export const updateWebsiteGacActionThunk = createAsyncThunk(
+  "websiteGac/updateAction",
+  async (
+    { id, action }: { id: number; action: GacAction },
+    { rejectWithValue },
+  ) => {
+    try {
+      return await updateWebsiteGacActionApi(id, action);
+    } catch (error: any) {
+      return rejectWithValue(error.message);
+    }
+  },
+);
+
 // ─────────────────────────────────────────────
 // SLICE
 // ─────────────────────────────────────────────
@@ -238,6 +254,17 @@ const websiteGacSlice = createSlice({
         );
 
         if (item) item.is_read = 1;
+      })
+      // ================= UPDATE WEBSITE GAC ACTION =================
+      .addCase(updateWebsiteGacActionThunk.fulfilled, (state, action) => {
+        const lead = state.data.find((item) => item.id === action.payload.id);
+
+        if (lead) {
+          lead.action = action.payload.action;
+        }
+      })
+      .addCase(updateWebsiteGacActionThunk.rejected, (state, action) => {
+        state.error = action.payload as string;
       });
   },
 });

@@ -4,7 +4,12 @@ import { ApiError } from "../../utils/ApiError.js";
 import { ApiResponse } from "../../utils/ApiResponse.js";
 import { asyncHandler } from "../../utils/asyncHandler.js";
 import { verifyMathCaptcha } from "../../utils/mathCaptcha.js"; // 🆕
-import { createWebsiteGac, getAllWebsiteGac } from "./website.model.js";
+import {
+  createWebsiteGac,
+  getAllTripBookings,
+  getAllWebsiteGac,
+  updateWebsiteGacAction,
+} from "./website.model.js";
 import {
   createTripBooking,
   getTripBookings,
@@ -50,8 +55,9 @@ export const createWebsiteGacController = asyncHandler(async (req, res) => {
 
 export const getWebsiteGacController = asyncHandler(async (req, res) => {
   const { city } = req.query;
+  const userCities = req.user?.city_names || [];
 
-  const data = await getAllWebsiteGac(city);
+  const data = await getAllWebsiteGac(city, userCities);
 
   return res
     .status(200)
@@ -118,8 +124,9 @@ export const createTripBookingController = asyncHandler(async (req, res) => {
 
 export const getTripBookingsController = asyncHandler(async (req, res) => {
   const { city } = req.query;
+  const userCities = req.user?.city_names || []; // ["Mumbai", "Thane", ...]
 
-  const bookings = await getTripBookings(city);
+  const bookings = await getAllTripBookings(city, userCities);
 
   return res
     .status(200)
@@ -143,3 +150,27 @@ export const markTripBookingReadController = asyncHandler(async (req, res) => {
     .status(200)
     .json(new ApiResponse(200, {}, "Trip booking marked as read"));
 });
+
+export const updateWebsiteGacActionController = asyncHandler(
+  async (req, res) => {
+    const { id } = req.params;
+    const { action } = req.body;
+    const userCities = req.user?.city_names || [];
+
+    if (!id || !action) {
+      throw new ApiError(400, "id and action are required");
+    }
+
+    const result = await updateWebsiteGacAction(id, action, userCities);
+
+    if (result.affectedRows === 0) {
+      throw new ApiError(404, "Record not found or you don't have access");
+    }
+
+    return res
+      .status(200)
+      .json(
+        new ApiResponse(200, { id, action }, "Action updated successfully"),
+      );
+  },
+);

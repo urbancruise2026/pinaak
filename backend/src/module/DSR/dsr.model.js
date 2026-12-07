@@ -1,184 +1,76 @@
-import { pool, hrmsPool } from "../../config/mySqlDB.js";
+import { pool } from "../../config/mySqlDB.js";
+import { ApiError } from "../../utils/ApiError.js";
 
-export const createDsr = async (payload) => {
-  const {
-    leadId,
-    customerId,
-    advisorId,
-    telesales,
-    dsrDate,
-    fullName,
-    bookingId,
-    dsrVehicles,
-    dsrCategory,
-    vehNo,
-    driver,
-    vendorName,
-    customerRate,
-    customerToll,
-    parkTax,
-    gstAmt,
-    total,
-    tds,
-    remainingAmount,
-    vendorRate,
-    vendorToll,
-    vendorParkTax,
-    customerToVendor,
-    outstanding,
-    paymentStatus,
-    balanceAmount,
-    rate,
-    pay,
-    finalBalance,
-    before,
-    final,
-    gst,
-    remarksTS,
-    remarksMIS,
-    feedbackByOfcs,
-    feedbackByCustomer,
-    googleRating,
-    mobileAppRating,
-    remarksbyAccounts,
-    refundCancelShare,
-    customer_amount,
-    vendor_amount,
-  } = payload;
+// ---------- helpers ----------
+const toNum = (v) => {
+  if (v === "" || v === null || v === undefined) return 0;
+  const n = Number(v);
+  return Number.isNaN(n) ? 0 : n;
+};
 
-  if (!leadId) throw new Error("Lead ID is required");
-  if (!customerId) throw new Error("Customer ID is required");
-  if (!dsrDate) throw new Error("DSR Date is required");
+const toIntOrNull = (v) => {
+  if (v === "" || v === null || v === undefined) return null;
+  const n = parseInt(v, 10);
+  return Number.isNaN(n) ? null : n;
+};
 
-  // JSON fields
-  const customerAmountValue =
-    typeof customer_amount === "string"
-      ? customer_amount
-      : JSON.stringify(customer_amount || []);
+const toStr = (v) => {
+  if (v === "" || v === null || v === undefined) return null;
+  const s = String(v).trim();
+  return s === "" ? null : s;
+};
 
-  const vendorAmountValue =
-    typeof vendor_amount === "string"
-      ? vendor_amount
-      : JSON.stringify(vendor_amount || []);
+const toDate = (v) => toStr(v); // "YYYY-MM-DD" ya null
 
+// customer_amount / vendor_amount JSON string bhi ho sakta hai, array bhi
+const parseArray = (value) => {
+  if (!value) return [];
+  if (Array.isArray(value)) return value;
   try {
-    const columns = [
-      "lead_id",
-      "customer_id",
-      "advisor_id",
-      "telesales",
-      "dsr_date",
-      "full_name",
-      "bookingId",
-      "dsr_vehicles",
-      "dsr_category",
-      "veh_no",
-      "driver",
-      "vendor_name",
-      "customer_rate",
-      "customer_toll",
-      "park_tax",
-      "gst_amt",
-      "total",
-      "tds",
-      "remaining_amount",
-      "vendor_rate",
-      "vendor_toll",
-      "vendor_park_tax",
-      "customer_to_vendor",
-      "outstanding",
-      "payment_status",
-      "balance_amount",
-      "rate",
-      "pay",
-      "final_balance",
-      "before_amt",
-      "final_amt",
-      "gst",
-      "remarks_ts",
-      "remarks_mis",
-      "remarksbyAccounts",
-      "refundCancelShare",
-      "feedbackByOfcs",
-      "feedbackByCustomer",
-      "googleRating",
-      "mobileAppRating",
-      "customer_amount",
-      "vendor_amount",
-    ];
-
-    const values = [
-      leadId,
-      customerId,
-      advisorId ?? null,
-      telesales ?? null,
-      dsrDate,
-      fullName ?? null,
-      bookingId ?? null,
-      dsrVehicles ?? null,
-      dsrCategory ?? null,
-      vehNo ?? null,
-      driver ?? null,
-      vendorName ?? null,
-      customerRate ?? null,
-      customerToll ?? null,
-      parkTax ?? null,
-      gstAmt ?? null,
-      total ?? null,
-      tds ?? null,
-      remainingAmount ?? null,
-      vendorRate ?? null,
-      vendorToll ?? null,
-      vendorParkTax ?? null,
-      customerToVendor ?? null,
-      outstanding ?? null,
-      paymentStatus ?? null,
-      balanceAmount ?? null,
-      rate ?? null,
-      pay ?? null,
-      finalBalance ?? null,
-      before ?? null,
-      final ?? null,
-      gst ?? null,
-      remarksTS ?? null,
-      remarksMIS ?? null,
-      remarksbyAccounts ?? null,
-      refundCancelShare ?? null,
-      feedbackByOfcs ?? null,
-      feedbackByCustomer ?? null,
-      googleRating ?? null,
-      mobileAppRating ?? null,
-      customerAmountValue,
-      vendorAmountValue,
-    ];
-
-    const placeholders = values.map(() => "?").join(", ");
-
-    const query = `
-      INSERT INTO dsrs (
-        ${columns.join(", ")}
-      )
-      VALUES (${placeholders})
-    `;
-
-    const [result] = await pool.execute(query, values);
-
-    if (result.affectedRows === 0) {
-      throw new Error("DSR creation failed");
-    }
-    return {
-      success: true,
-      dsrId: result.insertId,
-    };
-  } catch (error) {
-    console.error("createDsr error:", error);
-    throw error;
+    const parsed = JSON.parse(value);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
   }
 };
+
+// Payment rows ko dsr_payments ke format me convert karo
+const buildPaymentRows = (dsrId, type, list) => {
+  const p = type === "customer" ? "customer" : "vendor";
+  return (
+    list
+      .map((r) => ({
+        date: toDate(r[`${p}PaymentDate`]),
+        ucBank: toStr(r[`${p}UcBankName`]),
+        bank: toStr(r[`${p}BankName`]),
+        txn: toStr(r[`${p}TransactionId`]),
+        booking: toNum(r[`${p}BookingAmount`]),
+        other: toNum(r[`${p}OtherAmount`]),
+        remarks: toStr(r[`${p}PaymentRemarks`]),
+        enteredBy: toStr(r[`${p}EnteredBy`]),
+      }))
+      // bilkul khaali row skip karo
+      .filter((r) => r.date || r.txn || r.booking || r.other)
+      .map((r) => [
+        dsrId,
+        type,
+        r.date,
+        r.ucBank,
+        r.bank,
+        r.txn,
+        r.booking,
+        r.other,
+        r.remarks,
+        r.enteredBy,
+      ])
+  );
+};
+
+// ---------- existing check ----------
 export const getDsrByLeadId = async (leadId) => {
   try {
     const [rows] = await pool.execute(
-      `SELECT id FROM dsrs WHERE lead_id = ? LIMIT 1`,
+      `SELECT id FROM dsr WHERE lead_id = ? LIMIT 1`,
       [leadId],
     );
     return rows[0] ?? null;
@@ -188,319 +80,633 @@ export const getDsrByLeadId = async (leadId) => {
   }
 };
 
-export const getAllDsrModel = async (
-  advisorId,
-  page,
-  limit,
-  cityIds,
-  search,
-  month,
-  year,
-  status,
-) => {
+// ---------- create ----------
+export const createDsrModel = async (payload) => {
+  const conn = await pool.getConnection();
+
   try {
-    const pageNumber = parseInt(page, 10) || 1;
-    const limitNumber = parseInt(limit, 10) || 10;
-    const offset = (pageNumber - 1) * limitNumber;
+    await conn.beginTransaction();
 
-    const now = new Date();
-    const selectedMonth = month ? parseInt(month, 10) : null;
-    const selectedYear = year ? parseInt(year, 10) : now.getFullYear();
+    // 1. dsr (core)
+    const [dsrRes] = await conn.execute(
+      `INSERT INTO dsr
+        (lead_id, customer_id, advisor_id, dsr_date, full_name, company_name,
+         booking_id, trip_start_date, trip_end_date, trip_days,
+         pickup_point, itinerary_point, drop_point, pickup_pax, quote_occasion)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        payload.leadId,
+        payload.customerId,
+        payload.advisorId ?? null,
+        toDate(payload.dsrDate),
+        toStr(payload.fullName),
+        toStr(payload.companyName),
+        toStr(payload.bookingId),
+        toDate(payload.tripStartDate),
+        toDate(payload.tripEndDate),
+        toIntOrNull(payload.tripDays) ?? 0,
+        toStr(payload.pickupPoint),
+        toStr(payload.itineraryPoint),
+        toStr(payload.dropPoint),
+        toIntOrNull(payload.pickupPax),
+        toStr(payload.quoteOccasion),
+      ],
+    );
+    const dsrId = dsrRes.insertId;
 
-    let whereClause = `WHERE 1=1`;
-    let values = [];
+    // 2. vehicle
+    const [vehRes] = await conn.execute(
+      `INSERT INTO dsr_vehicles
+        (dsr_id, vehicle_type, category, vehicle_no, driver_name, vendor_name)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [
+        dsrId,
+        toStr(payload.dsrVehicles),
+        toStr(payload.dsrCategory),
+        toStr(payload.vehNo),
+        toStr(payload.vehicleDriver),
+        toStr(payload.vehicleVendorName),
+      ],
+    );
+    const vehicleId = vehRes.insertId;
 
-    // ── Advisor filter ─────────────────────────────
-    if (Array.isArray(advisorId)) {
-      if (advisorId.length > 0) {
-        const placeholders = advisorId.map(() => "?").join(",");
-        whereClause += ` AND d.advisor_id IN (${placeholders})`;
-        values.push(...advisorId);
-      } else {
-        whereClause += ` AND 1 = 0`;
-      }
-    } else if (advisorId) {
-      whereClause += ` AND d.advisor_id = ?`;
-      values.push(Number(advisorId));
-    } else {
-      whereClause += ` AND d.advisor_id IS NOT NULL`;
-    }
-
-    // ── Month / Year filter ───────────────────────
-    if (selectedMonth) {
-      whereClause += ` 
-        AND MONTH(d.created_at) = ? 
-        AND YEAR(d.created_at) = ?
-      `;
-      values.push(selectedMonth, selectedYear);
-    } else {
-      whereClause += ` AND YEAR(d.created_at) = ?`;
-      values.push(selectedYear);
-    }
-
-    // ── City filter ───────────────────────────────
-    if (cityIds && cityIds.length > 0) {
-      const placeholders = cityIds.map(() => "?").join(",");
-      whereClause += ` AND l.city_id IN (${placeholders})`;
-      values.push(...cityIds);
-    }
-
-    // ── Search filter ─────────────────────────────
-    if (search && search.trim()) {
-      const like = `%${search.trim()}%`;
-
-      whereClause += ` AND (
-        CONCAT_WS(' ', c.firstName, c.middleName, c.lastName) LIKE ?
-        OR c.customerPhone LIKE ?
-        OR c.customerEmail LIKE ?
-        OR d.veh_no LIKE ?
-        OR d.bookingId LIKE ?
-        OR d.vendor_name LIKE ?
-        OR d.driver LIKE ?
-      )`;
-
-      values.push(like, like, like, like, like, like, like);
-    }
-
-    // ── Status filter ─────────────────────────────
-    if (status && status.trim()) {
-      whereClause += ` AND UPPER(d.payment_status) = ?`;
-      values.push(status.trim().toUpperCase());
-    }
-
-    // ── Main query ────────────────────────────────
-    const query = `
-      SELECT
-        d.*,
-
-        CONCAT_WS(
-          ' ',
-          c.firstName,
-          c.middleName,
-          c.lastName
-        ) AS fullName,
-
-        c.firstName,
-        c.middleName,
-        c.lastName,
-        c.customerPhone,
-        c.customerEmail,
-        c.companyName,
-        c.customerType,
-        c.customerCategoryType,
-        c.alternatePhone,
-        c.countryName,
-        c.customerCity,
-        c.address,
-        c.date_of_birth,
-        c.anniversary,
-        c.gender,
-        c.state,
-        c.pincode,
-
-        l.pickupDateTime,
-        l.dropDateTime,
-        l.pickupcity,
-        l.dropcity,
-        l.itinerary,
-        l.pickupAddress,
-        l.dropAddress,
-        l.occasion,
-        l.days,
-        l.passengerTotal
-
-      FROM dsrs d
-      LEFT JOIN customers c
-        ON c.id = d.customer_id
-      LEFT JOIN leads l
-        ON l.id = d.lead_id
-
-      ${whereClause}
-
-      ORDER BY d.created_at DESC
-      LIMIT ? OFFSET ?
-    `;
-
-    const [dsrs] = await pool.query(query, [...values, limitNumber, offset]);
-
-    // ── Parse JSON fields ─────────────────────────
-    const parsedDsrs = dsrs.map((dsr) => ({
-      ...dsr,
-
-      customer_amount:
-        typeof dsr.customer_amount === "string"
-          ? JSON.parse(dsr.customer_amount || "[]")
-          : dsr.customer_amount || [],
-
-      vendor_amount:
-        typeof dsr.vendor_amount === "string"
-          ? JSON.parse(dsr.vendor_amount || "[]")
-          : dsr.vendor_amount || [],
-    }));
-
-    // ── Total count ───────────────────────────────
-    const countQuery = `
-      SELECT COUNT(*) as total
-      FROM dsrs d
-      LEFT JOIN customers c
-        ON c.id = d.customer_id
-      LEFT JOIN leads l
-        ON l.id = d.lead_id
-      ${whereClause}
-    `;
-
-    const [countResult] = await pool.query(countQuery, values);
-
-    const statusList = ["PAID", "UNPAID", "PARTIAL"];
-    const statusCountWhereClause =
-      status && status.trim()
-        ? whereClause.replace(` AND UPPER(d.payment_status) = ?`, "")
-        : whereClause;
-
-    const statusCountValues =
-      status && status.trim() ? values.slice(0, -1) : values;
-
-    const statusQuery = `
-      SELECT
-        d.payment_status AS status,
-        COUNT(*) as count
-      FROM dsrs d
-      LEFT JOIN customers c
-        ON c.id = d.customer_id
-      LEFT JOIN leads l
-        ON l.id = d.lead_id
-      ${statusCountWhereClause}
-      GROUP BY d.payment_status
-    `;
-
-    const [statusResult] = await pool.query(statusQuery, statusCountValues);
-
-    const statusCounts = {};
-
-    statusList.forEach((s) => {
-      statusCounts[s] = 0;
-    });
-
-    statusResult.forEach((s) => {
-      const key = (s.status || "").toUpperCase();
-
-      if (Object.prototype.hasOwnProperty.call(statusCounts, key)) {
-        statusCounts[key] = parseInt(s.count, 10);
-      }
-    });
-
-    const totalDsr = Object.values(statusCounts).reduce((a, b) => a + b, 0);
-
-    // ── Monthly stats ─────────────────────────────
-    let monthlyStatsWhereClause = `WHERE d.created_at IS NOT NULL`;
-    let monthlyStatsValues = [];
-    if (Array.isArray(advisorId)) {
-      if (advisorId.length > 0) {
-        const placeholders = advisorId.map(() => "?").join(",");
-        monthlyStatsWhereClause += ` AND d.advisor_id IN (${placeholders})`;
-        monthlyStatsValues.push(...advisorId);
-      } else {
-        monthlyStatsWhereClause += ` AND 1 = 0`;
-      }
-    } else if (advisorId) {
-      monthlyStatsWhereClause += ` AND d.advisor_id = ?`;
-
-      monthlyStatsValues.push(Number(advisorId));
-    } else {
-      monthlyStatsWhereClause += ` AND d.advisor_id IS NOT NULL`;
-    }
-    monthlyStatsWhereClause += ` AND YEAR(d.created_at) = ?`;
-    monthlyStatsValues.push(selectedYear);
-    const [monthlyStats] = await pool.query(
-      `
-        SELECT
-          DATE_FORMAT(
-            d.created_at,
-            '%Y-%m'
-          ) AS month,
-
-          MONTHNAME(
-            d.created_at
-          ) AS monthName,
-
-          YEAR(
-            d.created_at
-          ) AS year,
-
-          COUNT(*) AS dsrCount
-
-        FROM dsrs d
-        ${monthlyStatsWhereClause}
-
-        GROUP BY
-          DATE_FORMAT(
-            d.created_at,
-            '%Y-%m'
-          ),
-          MONTHNAME(
-            d.created_at
-          ),
-          YEAR(
-            d.created_at
-          )
-
-        ORDER BY month ASC
-        `,
-      monthlyStatsValues,
+    // 3. vendor billing
+    await conn.execute(
+      `INSERT INTO dsr_vendor_billing
+        (dsr_vehicle_id, vendor_rate, gst_amt, toll, park_tax,
+         customer_to_vendor, outstanding, payment_amount, balance_amount)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        vehicleId,
+        toNum(payload.vendorRate),
+        toNum(payload.vendorGstAmt),
+        toNum(payload.vendorToll),
+        toNum(payload.vendorParkTax),
+        toNum(payload.customerToVendor),
+        toNum(payload.vendorOutstanding),
+        toNum(payload.vendorPaymentAmount),
+        toNum(payload.vendorBalanceAmount),
+      ],
     );
 
-    // ── Advisor names ─────────────────────────────
-    const uniqueAdvisorIds = [
-      ...new Set(
-        parsedDsrs.map((d) => d.advisor_id).filter((id) => id != null),
+    // 4. customer quote
+    await conn.execute(
+      `INSERT INTO dsr_quotes
+        (dsr_id, customer_rate, toll, park_tax, gst_amt, total, tds, remaining_amount)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        dsrId,
+        toNum(payload.quoteCustomerRate),
+        toNum(payload.quoteCustomerToll),
+        toNum(payload.quoteParkTax),
+        toNum(payload.quoteGstAmt),
+        toNum(payload.quoteTotal),
+        toNum(payload.quoteTds),
+        toNum(payload.quoteRemainingAmount),
+      ],
+    );
+
+    // 5. TA
+    await conn.execute(
+      `INSERT INTO dsr_ta (dsr_id, payment_status, rate, pay, balance_amount)
+       VALUES (?, ?, ?, ?, ?)`,
+      [
+        dsrId,
+        toStr(payload.taPaymentStatus),
+        toNum(payload.taRate),
+        toNum(payload.taPay),
+        toNum(payload.taBalanceAmount),
+      ],
+    );
+
+    // 6. UC
+    await conn.execute(
+      `INSERT INTO dsr_uc
+        (dsr_id, payment_status, final_balance, before_amount, final_amount, gst)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [
+        dsrId,
+        toStr(payload.ucPaymentStatus),
+        toNum(payload.ucFinalBalance),
+        toNum(payload.ucBeforeAmount),
+        toNum(payload.ucFinalAmount),
+        toNum(payload.ucGst),
+      ],
+    );
+
+    // 7. remarks
+    await conn.execute(
+      `INSERT INTO dsr_remarks
+        (dsr_id, remarks_ts, remarks_mis, remarks_by_accounts, refund_cancel_share)
+       VALUES (?, ?, ?, ?, ?)`,
+      [
+        dsrId,
+        toStr(payload.remarksTS),
+        toStr(payload.remarksMIS),
+        toStr(payload.remarksByAccounts),
+        toStr(payload.refundCancelShare),
+      ],
+    );
+
+    // 8. feedback
+    await conn.execute(
+      `INSERT INTO dsr_feedback
+        (dsr_id, feedback_by_ofcs, feedback_by_customer, google_rating, mobile_app_rating)
+       VALUES (?, ?, ?, ?, ?)`,
+      [
+        dsrId,
+        toStr(payload.feedbackByOfcs),
+        toStr(payload.feedbackByCustomer),
+        toIntOrNull(payload.googleRating),
+        toIntOrNull(payload.mobileAppRating),
+      ],
+    );
+
+    // 9. payments (customer + vendor)
+    const paymentRows = [
+      ...buildPaymentRows(
+        dsrId,
+        "customer",
+        parseArray(payload.customer_amount),
       ),
+      ...buildPaymentRows(dsrId, "vendor", parseArray(payload.vendor_amount)),
     ];
 
-    let advisorMap = {};
-
-    if (uniqueAdvisorIds.length > 0) {
-      try {
-        const placeholders = uniqueAdvisorIds.map(() => "?").join(",");
-
-        const [advisors] = await hrmsPool.query(
-          `
-            SELECT
-              id,
-              alias_name AS aliasName
-            FROM uc_staff
-            WHERE id IN (${placeholders})
-          `,
-          uniqueAdvisorIds,
-        );
-
-        advisors.forEach((a) => {
-          advisorMap[a.id] = a;
-        });
-      } catch (err) {
-        console.error("hrmsPool advisor fetch failed:", err.message);
-      }
+    if (paymentRows.length > 0) {
+      await conn.query(
+        `INSERT INTO dsr_payments
+          (dsr_id, payment_type, payment_date, uc_bank_name, bank_name,
+           transaction_id, booking_amount, other_amount, remarks, entered_by)
+         VALUES ?`,
+        [paymentRows],
+      );
     }
 
-    const dsrList = parsedDsrs.map((dsr) => ({
-      ...dsr,
-      advisorShortName: advisorMap[dsr.advisor_id]?.aliasName ?? null,
+    await conn.commit();
+
+    return {
+      id: dsrId,
+      leadId: payload.leadId,
+      bookingId: payload.bookingId ?? null,
+      vehicleId,
+      paymentsInserted: paymentRows.length,
+    };
+  } catch (error) {
+    await conn.rollback();
+    console.error("createDsrModel error:", error);
+
+    if (error.code === "ER_DUP_ENTRY") {
+      throw new ApiError(409, "DSR with this booking ID already exists");
+    }
+    throw error;
+  } finally {
+    conn.release();
+  }
+};
+
+// ---------- get all (list + search + pagination) ----------
+// Response shape create payload jaisa hi rakha hai (camelCase),
+// customer_amount / vendor_amount ab real arrays hain.
+const mapPayment = (r) => {
+  const p = r.payment_type; // "customer" | "vendor"
+  return {
+    [`${p}PaymentDate`]: r.payment_date,
+    [`${p}UcBankName`]: r.uc_bank_name ?? "",
+    [`${p}BankName`]: r.bank_name ?? "",
+    [`${p}TransactionId`]: r.transaction_id ?? "",
+    [`${p}BookingAmount`]: r.booking_amount,
+    [`${p}OtherAmount`]: r.other_amount,
+    [`${p}PaymentRemarks`]: r.remarks ?? "",
+    [`${p}EnteredBy`]: r.entered_by ?? "",
+  };
+};
+
+export const getAllDsrModel = async ({
+  page = 1,
+  limit = 10,
+  search = "",
+  dateFrom,
+  dateTo,
+} = {}) => {
+  try {
+    const pageNum = Math.max(parseInt(page, 10) || 1, 1);
+    const limitNum = Math.min(Math.max(parseInt(limit, 10) || 10, 1), 100);
+    const offset = (pageNum - 1) * limitNum;
+
+    const where = [];
+    const params = [];
+
+    if (search && String(search).trim()) {
+      const like = `%${String(search).trim()}%`;
+      where.push(
+        `(d.booking_id LIKE ? OR d.full_name LIKE ? OR d.company_name LIKE ? OR v.vehicle_no LIKE ?)`,
+      );
+      params.push(like, like, like, like);
+    }
+    if (dateFrom) {
+      where.push(`d.dsr_date >= ?`);
+      params.push(dateFrom);
+    }
+    if (dateTo) {
+      where.push(`d.dsr_date <= ?`);
+      params.push(dateTo);
+    }
+
+    const whereSql = where.length ? `WHERE ${where.join(" AND ")}` : "";
+
+    // Total count (pagination ke liye)
+    const [countRows] = await pool.query(
+      `SELECT COUNT(*) AS total
+       FROM dsr d
+       LEFT JOIN dsr_vehicles v
+         ON v.id = (SELECT MIN(id) FROM dsr_vehicles WHERE dsr_id = d.id)
+       ${whereSql}`,
+      params,
+    );
+    const total = countRows[0].total;
+
+    // Main rows (1:1 tables join + pehli vehicle)
+    const [rows] = await pool.query(
+      `SELECT
+         d.id,
+         d.lead_id               AS leadId,
+         d.customer_id           AS customerId,
+         d.advisor_id            AS advisorId,
+         DATE_FORMAT(d.dsr_date, '%Y-%m-%d')         AS dsrDate,
+         d.full_name             AS fullName,
+         d.company_name          AS companyName,
+         d.booking_id            AS bookingId,
+         DATE_FORMAT(d.trip_start_date, '%Y-%m-%d')  AS tripStartDate,
+         DATE_FORMAT(d.trip_end_date, '%Y-%m-%d')    AS tripEndDate,
+         d.trip_days             AS tripDays,
+         d.pickup_point          AS pickupPoint,
+         d.itinerary_point       AS itineraryPoint,
+         d.drop_point            AS dropPoint,
+         d.pickup_pax            AS pickupPax,
+         d.quote_occasion        AS quoteOccasion,
+         d.created_at            AS createdAt,
+
+         v.id                    AS vehicleId,
+         v.vehicle_type          AS dsrVehicles,
+         v.category              AS dsrCategory,
+         v.vehicle_no            AS vehNo,
+         v.driver_name           AS vehicleDriver,
+         v.vendor_name           AS vehicleVendorName,
+
+         q.customer_rate         AS quoteCustomerRate,
+         q.toll                  AS quoteCustomerToll,
+         q.park_tax              AS quoteParkTax,
+         q.gst_amt               AS quoteGstAmt,
+         q.total                 AS quoteTotal,
+         q.tds                   AS quoteTds,
+         q.remaining_amount      AS quoteRemainingAmount,
+
+         vb.vendor_rate          AS vendorRate,
+         vb.gst_amt              AS vendorGstAmt,
+         vb.toll                 AS vendorToll,
+         vb.park_tax             AS vendorParkTax,
+         vb.customer_to_vendor   AS customerToVendor,
+         vb.outstanding          AS vendorOutstanding,
+         vb.payment_amount       AS vendorPaymentAmount,
+         vb.balance_amount       AS vendorBalanceAmount,
+
+         ta.payment_status       AS taPaymentStatus,
+         ta.rate                 AS taRate,
+         ta.pay                  AS taPay,
+         ta.balance_amount       AS taBalanceAmount,
+
+         uc.payment_status       AS ucPaymentStatus,
+         uc.final_balance        AS ucFinalBalance,
+         uc.before_amount        AS ucBeforeAmount,
+         uc.final_amount         AS ucFinalAmount,
+         uc.gst                  AS ucGst,
+
+         r.remarks_ts            AS remarksTS,
+         r.remarks_mis           AS remarksMIS,
+         r.remarks_by_accounts   AS remarksByAccounts,
+         r.refund_cancel_share   AS refundCancelShare,
+
+         f.feedback_by_ofcs      AS feedbackByOfcs,
+         f.feedback_by_customer  AS feedbackByCustomer,
+         f.google_rating         AS googleRating,
+         f.mobile_app_rating     AS mobileAppRating
+       FROM dsr d
+       LEFT JOIN dsr_vehicles v
+         ON v.id = (SELECT MIN(id) FROM dsr_vehicles WHERE dsr_id = d.id)
+       LEFT JOIN dsr_vendor_billing vb ON vb.dsr_vehicle_id = v.id
+       LEFT JOIN dsr_quotes   q  ON q.dsr_id  = d.id
+       LEFT JOIN dsr_ta       ta ON ta.dsr_id = d.id
+       LEFT JOIN dsr_uc       uc ON uc.dsr_id = d.id
+       LEFT JOIN dsr_remarks  r  ON r.dsr_id  = d.id
+       LEFT JOIN dsr_feedback f  ON f.dsr_id  = d.id
+       ${whereSql}
+       ORDER BY d.id DESC
+       LIMIT ? OFFSET ?`,
+      [...params, limitNum, offset],
+    );
+
+    // Payments: ek hi query me saare DSR ke liye
+    const paymentsByDsr = {};
+    if (rows.length > 0) {
+      const ids = rows.map((r) => r.id);
+      const [payments] = await pool.query(
+        `SELECT dsr_id, payment_type,
+                DATE_FORMAT(payment_date, '%Y-%m-%d') AS payment_date,
+                uc_bank_name, bank_name, transaction_id,
+                booking_amount, other_amount, remarks, entered_by
+         FROM dsr_payments
+         WHERE dsr_id IN (?)
+         ORDER BY payment_date ASC, id ASC`,
+        [ids],
+      );
+
+      payments.forEach((p) => {
+        if (!paymentsByDsr[p.dsr_id]) {
+          paymentsByDsr[p.dsr_id] = { customer: [], vendor: [] };
+        }
+        paymentsByDsr[p.dsr_id][p.payment_type].push(mapPayment(p));
+      });
+    }
+
+    const data = rows.map((row) => ({
+      ...row,
+      customer_amount: paymentsByDsr[row.id]?.customer ?? [],
+      vendor_amount: paymentsByDsr[row.id]?.vendor ?? [],
     }));
 
     return {
-      dsrList,
-      total: countResult[0].total,
-      page: pageNumber,
-      totalPages: Math.ceil(countResult[0].total / limitNumber),
-      hasNextPage: pageNumber < Math.ceil(countResult[0].total / limitNumber),
-      selectedMonth,
-      selectedYear,
-      selectedStatus: status ? status.trim().toUpperCase() : null,
-      statusCounts,
-      totalDsr,
-      monthlyStats,
+      data,
+      pagination: {
+        page: pageNum,
+        limit: limitNum,
+        total,
+        totalPages: Math.ceil(total / limitNum) || 1,
+      },
     };
   } catch (error) {
     console.error("getAllDsrModel error:", error);
     throw error;
+  }
+};
+
+// ---------- get by id (update se pehle existence check) ----------
+export const getDsrById = async (id) => {
+  try {
+    const [rows] = await pool.execute(
+      `SELECT id, lead_id FROM dsr WHERE id = ? LIMIT 1`,
+      [id],
+    );
+    return rows[0] ?? null;
+  } catch (error) {
+    console.error("getDsrById error:", error);
+    throw error;
+  }
+};
+
+// ---------- update ----------
+// lead_id / customer_id change nahi hote (DSR ki identity hai).
+// customer_amount / vendor_amount agar payload me aaye to us type ke saare
+// payments delete karke naye insert hote hain; na aaye to untouched rehte hain.
+export const updateDsrModel = async (id, payload) => {
+  const conn = await pool.getConnection();
+
+  try {
+    await conn.beginTransaction();
+
+    // 1. dsr (core)
+    await conn.execute(
+      `UPDATE dsr SET
+         advisor_id = ?, dsr_date = ?, full_name = ?, company_name = ?,
+         booking_id = ?, trip_start_date = ?, trip_end_date = ?, trip_days = ?,
+         pickup_point = ?, itinerary_point = ?, drop_point = ?,
+         pickup_pax = ?, quote_occasion = ?
+       WHERE id = ?`,
+      [
+        payload.advisorId ?? null,
+        toDate(payload.dsrDate),
+        toStr(payload.fullName),
+        toStr(payload.companyName),
+        toStr(payload.bookingId),
+        toDate(payload.tripStartDate),
+        toDate(payload.tripEndDate),
+        toIntOrNull(payload.tripDays) ?? 0,
+        toStr(payload.pickupPoint),
+        toStr(payload.itineraryPoint),
+        toStr(payload.dropPoint),
+        toIntOrNull(payload.pickupPax),
+        toStr(payload.quoteOccasion),
+        id,
+      ],
+    );
+
+    // 2. vehicle (pehli vehicle update, na ho to insert)
+    const vehicleValues = [
+      toStr(payload.dsrVehicles),
+      toStr(payload.dsrCategory),
+      toStr(payload.vehNo),
+      toStr(payload.vehicleDriver),
+      toStr(payload.vehicleVendorName),
+    ];
+
+    const [[vehRow]] = await conn.execute(
+      `SELECT MIN(id) AS id FROM dsr_vehicles WHERE dsr_id = ?`,
+      [id],
+    );
+
+    let vehicleId = vehRow?.id ?? null;
+    if (vehicleId) {
+      await conn.execute(
+        `UPDATE dsr_vehicles SET
+           vehicle_type = ?, category = ?, vehicle_no = ?,
+           driver_name = ?, vendor_name = ?
+         WHERE id = ?`,
+        [...vehicleValues, vehicleId],
+      );
+    } else {
+      const [vehRes] = await conn.execute(
+        `INSERT INTO dsr_vehicles
+          (dsr_id, vehicle_type, category, vehicle_no, driver_name, vendor_name)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+        [id, ...vehicleValues],
+      );
+      vehicleId = vehRes.insertId;
+    }
+
+    // 3. vendor billing (upsert - dsr_vehicle_id UNIQUE hai)
+    await conn.execute(
+      `INSERT INTO dsr_vendor_billing
+        (dsr_vehicle_id, vendor_rate, gst_amt, toll, park_tax,
+         customer_to_vendor, outstanding, payment_amount, balance_amount)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE
+         vendor_rate = VALUES(vendor_rate),
+         gst_amt = VALUES(gst_amt),
+         toll = VALUES(toll),
+         park_tax = VALUES(park_tax),
+         customer_to_vendor = VALUES(customer_to_vendor),
+         outstanding = VALUES(outstanding),
+         payment_amount = VALUES(payment_amount),
+         balance_amount = VALUES(balance_amount)`,
+      [
+        vehicleId,
+        toNum(payload.vendorRate),
+        toNum(payload.vendorGstAmt),
+        toNum(payload.vendorToll),
+        toNum(payload.vendorParkTax),
+        toNum(payload.customerToVendor),
+        toNum(payload.vendorOutstanding),
+        toNum(payload.vendorPaymentAmount),
+        toNum(payload.vendorBalanceAmount),
+      ],
+    );
+
+    // 4. quote (upsert - dsr_id UNIQUE)
+    await conn.execute(
+      `INSERT INTO dsr_quotes
+        (dsr_id, customer_rate, toll, park_tax, gst_amt, total, tds, remaining_amount)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE
+         customer_rate = VALUES(customer_rate),
+         toll = VALUES(toll),
+         park_tax = VALUES(park_tax),
+         gst_amt = VALUES(gst_amt),
+         total = VALUES(total),
+         tds = VALUES(tds),
+         remaining_amount = VALUES(remaining_amount)`,
+      [
+        id,
+        toNum(payload.quoteCustomerRate),
+        toNum(payload.quoteCustomerToll),
+        toNum(payload.quoteParkTax),
+        toNum(payload.quoteGstAmt),
+        toNum(payload.quoteTotal),
+        toNum(payload.quoteTds),
+        toNum(payload.quoteRemainingAmount),
+      ],
+    );
+
+    // 5. TA
+    await conn.execute(
+      `INSERT INTO dsr_ta (dsr_id, payment_status, rate, pay, balance_amount)
+       VALUES (?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE
+         payment_status = VALUES(payment_status),
+         rate = VALUES(rate),
+         pay = VALUES(pay),
+         balance_amount = VALUES(balance_amount)`,
+      [
+        id,
+        toStr(payload.taPaymentStatus),
+        toNum(payload.taRate),
+        toNum(payload.taPay),
+        toNum(payload.taBalanceAmount),
+      ],
+    );
+
+    // 6. UC
+    await conn.execute(
+      `INSERT INTO dsr_uc
+        (dsr_id, payment_status, final_balance, before_amount, final_amount, gst)
+       VALUES (?, ?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE
+         payment_status = VALUES(payment_status),
+         final_balance = VALUES(final_balance),
+         before_amount = VALUES(before_amount),
+         final_amount = VALUES(final_amount),
+         gst = VALUES(gst)`,
+      [
+        id,
+        toStr(payload.ucPaymentStatus),
+        toNum(payload.ucFinalBalance),
+        toNum(payload.ucBeforeAmount),
+        toNum(payload.ucFinalAmount),
+        toNum(payload.ucGst),
+      ],
+    );
+
+    // 7. remarks
+    await conn.execute(
+      `INSERT INTO dsr_remarks
+        (dsr_id, remarks_ts, remarks_mis, remarks_by_accounts, refund_cancel_share)
+       VALUES (?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE
+         remarks_ts = VALUES(remarks_ts),
+         remarks_mis = VALUES(remarks_mis),
+         remarks_by_accounts = VALUES(remarks_by_accounts),
+         refund_cancel_share = VALUES(refund_cancel_share)`,
+      [
+        id,
+        toStr(payload.remarksTS),
+        toStr(payload.remarksMIS),
+        toStr(payload.remarksByAccounts),
+        toStr(payload.refundCancelShare),
+      ],
+    );
+
+    // 8. feedback
+    await conn.execute(
+      `INSERT INTO dsr_feedback
+        (dsr_id, feedback_by_ofcs, feedback_by_customer, google_rating, mobile_app_rating)
+       VALUES (?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE
+         feedback_by_ofcs = VALUES(feedback_by_ofcs),
+         feedback_by_customer = VALUES(feedback_by_customer),
+         google_rating = VALUES(google_rating),
+         mobile_app_rating = VALUES(mobile_app_rating)`,
+      [
+        id,
+        toStr(payload.feedbackByOfcs),
+        toStr(payload.feedbackByCustomer),
+        toIntOrNull(payload.googleRating),
+        toIntOrNull(payload.mobileAppRating),
+      ],
+    );
+
+    // 9. payments - jo type payload me aaya sirf usko replace karo
+    let paymentsInserted = 0;
+    const types = [
+      ["customer", payload.customer_amount],
+      ["vendor", payload.vendor_amount],
+    ];
+
+    for (const [type, raw] of types) {
+      if (raw === undefined) continue; // payload me nahi aaya -> untouched
+
+      await conn.execute(
+        `DELETE FROM dsr_payments WHERE dsr_id = ? AND payment_type = ?`,
+        [id, type],
+      );
+
+      const rows = buildPaymentRows(id, type, parseArray(raw));
+      if (rows.length > 0) {
+        await conn.query(
+          `INSERT INTO dsr_payments
+            (dsr_id, payment_type, payment_date, uc_bank_name, bank_name,
+             transaction_id, booking_amount, other_amount, remarks, entered_by)
+           VALUES ?`,
+          [rows],
+        );
+        paymentsInserted += rows.length;
+      }
+    }
+
+    await conn.commit();
+
+    return {
+      id: Number(id),
+      bookingId: payload.bookingId ?? null,
+      vehicleId,
+      paymentsInserted,
+    };
+  } catch (error) {
+    await conn.rollback();
+    console.error("updateDsrModel error:", error);
+
+    if (error.code === "ER_DUP_ENTRY") {
+      throw new ApiError(409, "DSR with this booking ID already exists");
+    }
+    throw error;
+  } finally {
+    conn.release();
   }
 };

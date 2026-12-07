@@ -9,6 +9,6 @@
     "postinstall": "node scripts/postinstall.mjs",
     "build": "npm run install:all && npm run build --prefix frontend",
     "start": "npm run start:prod --prefix backend",
-    "dev": "npm run start:local --prefix backend "
+    "dev": "nodemon --exec \"node --env-file=.env.local\" backend/src/server.js"
   }
 }

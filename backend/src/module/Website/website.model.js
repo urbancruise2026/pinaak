@@ -24,8 +24,16 @@ export const createWebsiteGac = async ({ name, country_code, phone, city }) => {
   }
 };
 
-export const getAllWebsiteGac = async (city) => {
+export const getAllWebsiteGac = async (city, userCities = []) => {
   try {
+    // user ke paas koi city nahi hai to kuch mat dikhao
+    if (!Array.isArray(userCities) || userCities.length === 0) {
+      return [];
+    }
+
+    // sab lowercase me normalize
+    const allowedCities = userCities.map((c) => c.trim().toLowerCase());
+
     let query = `
       SELECT
         id,
@@ -33,16 +41,28 @@ export const getAllWebsiteGac = async (city) => {
         country_code,
         phone,
         city,
+        action,
         created_at,
         is_read
       FROM website_gac
     `;
     const params = [];
 
-    // city filter (agar "all" nahi hai to WHERE lagao)
     if (city && city.toLowerCase() !== "all") {
-      query += ` WHERE LOWER(city) = LOWER(?)`;
-      params.push(city);
+      // user ne specific city select ki hai -> sirf tabhi allow karo jab wo uski apni city ho
+      const selected = city.trim().toLowerCase();
+
+      if (!allowedCities.includes(selected)) {
+        return []; // user ko ye city access nahi hai
+      }
+
+      query += ` WHERE LOWER(TRIM(city)) = ?`;
+      params.push(selected);
+    } else {
+      // "all" -> user ki sirf apni saari cities
+      const placeholders = allowedCities.map(() => "?").join(", ");
+      query += ` WHERE LOWER(TRIM(city)) IN (${placeholders})`;
+      params.push(...allowedCities);
     }
 
     query += ` ORDER BY id DESC`;
@@ -54,7 +74,6 @@ export const getAllWebsiteGac = async (city) => {
     throw new Error(`getAllWebsiteGac failed: ${error.message}`);
   }
 };
-
 // ================= HELPERS FOR TRIP BOOKING INSERT =================
 // trip_bookings columns (from SHOW COLUMNS):
 //   firstName varchar(100) NOT NULL, middleName varchar(100) NULL,
@@ -65,7 +84,8 @@ export const getAllWebsiteGac = async (city) => {
 const toText = (v, maxLen = null) => {
   if (v === undefined || v === null) return null;
   let out;
-  if (Array.isArray(v)) out = v.filter(Boolean).join(", "); // multi-select checkboxes
+  if (Array.isArray(v))
+    out = v.filter(Boolean).join(", "); // multi-select checkboxes
   else if (typeof v === "object") out = JSON.stringify(v);
   else out = String(v).trim();
   if (out === "") return null;
@@ -115,22 +135,22 @@ export const createTripBookingModel = async (data) => {
   const { firstName, lastName } = splitFullName(data.full_name);
 
   const params = [
-    firstName,                                      // firstName  NOT NULL
-    lastName,                                       // lastName   NOT NULL ("" if single word)
-    toText(data.phone, 20) ?? "",                   // customerPhone varchar(20) NOT NULL
-    toText(data.country_code, 10) ?? "+91",         // country_code
-    toText(data.email, 200),                        // customerEmail (nullable)
-    toText(data.trip_message),                      // message (nullable)
-    toText(data.pickup_address) ?? "",              // pickupAddress NOT NULL
-    toMySQLDate(data.pickup_date),                  // pickup_date DATE NOT NULL
-    toText(data.drop_address) ?? "",                // dropAddress NOT NULL
-    toMySQLDate(data.drop_date),                    // drop_date DATE NOT NULL
-    toText(data.travel_itinerary),                  // itinerary (nullable)
-    toInt(data.passengers),                         // passengerTotal INT NOT NULL
-    toInt(data.baggages),                           // baggageTotal INT NOT NULL
-    toText(data.vehicle_category, 50),              // vehicle_category varchar(50)
-    toText(data.vehicle_model, 100),                // vehicle_model varchar(100)
-    toText(data.city, 100) ?? "India",              // city
+    firstName, // firstName  NOT NULL
+    lastName, // lastName   NOT NULL ("" if single word)
+    toText(data.phone, 20) ?? "", // customerPhone varchar(20) NOT NULL
+    toText(data.country_code, 10) ?? "+91", // country_code
+    toText(data.email, 200), // customerEmail (nullable)
+    toText(data.trip_message), // message (nullable)
+    toText(data.pickup_address) ?? "", // pickupAddress NOT NULL
+    toMySQLDate(data.pickup_date), // pickup_date DATE NOT NULL
+    toText(data.drop_address) ?? "", // dropAddress NOT NULL
+    toMySQLDate(data.drop_date), // drop_date DATE NOT NULL
+    toText(data.travel_itinerary), // itinerary (nullable)
+    toInt(data.passengers), // passengerTotal INT NOT NULL
+    toInt(data.baggages), // baggageTotal INT NOT NULL
+    toText(data.vehicle_category, 50), // vehicle_category varchar(50)
+    toText(data.vehicle_model, 100), // vehicle_model varchar(100)
+    toText(data.city, 100) ?? "India", // city
   ];
 
   try {
@@ -176,38 +196,57 @@ export const createTripBookingModel = async (data) => {
 
 // ================= GET ALL TRIP BOOKINGS =================
 
-export const getAllTripBookings = async (city) => {
+export const getAllTripBookings = async (city, userCities = []) => {
   try {
+    // user ke paas koi city nahi hai to kuch mat dikhao
+    if (!Array.isArray(userCities) || userCities.length === 0) {
+      return [];
+    }
+
+    // sab lowercase me normalize
+    const allowedCities = userCities.map((c) => c.trim().toLowerCase());
+
     let query = `
-  SELECT
-    id,
-    firstName,
-    middleName,
-    lastName,
-    customerPhone,
-    country_code,
-    customerEmail,
-    message,
-    pickupAddress,
-    pickup_date,
-    dropAddress,
-    drop_date,
-    itinerary,
-    passengerTotal,
-    baggageTotal,
-    vehicle_category,
-    vehicle_model,
-    city,
-    DATE_ADD(created_at, INTERVAL 330 MINUTE) AS created_at,
-    is_read
-  FROM trip_bookings
-`;
+      SELECT
+        id,
+        firstName,
+        middleName,
+        lastName,
+        customerPhone,
+        country_code,
+        customerEmail,
+        message,
+        pickupAddress,
+        pickup_date,
+        dropAddress,
+        drop_date,
+        itinerary,
+        passengerTotal,
+        baggageTotal,
+        vehicle_category,
+        vehicle_model,
+        city,
+        DATE_ADD(created_at, INTERVAL 330 MINUTE) AS created_at,
+        is_read
+      FROM trip_bookings
+    `;
     const params = [];
 
-    // city filter (agar "all" nahi hai to WHERE lagao)
     if (city && city.toLowerCase() !== "all") {
-      query += ` WHERE LOWER(city) = LOWER(?)`;
-      params.push(city);
+      // user ne specific city select ki hai -> sirf tabhi allow karo jab wo uski apni city ho
+      const selected = city.trim().toLowerCase();
+
+      if (!allowedCities.includes(selected)) {
+        return []; // user ko ye city access nahi hai
+      }
+
+      query += ` WHERE LOWER(TRIM(city)) = ?`;
+      params.push(selected);
+    } else {
+      // "all" -> user ki sirf apni saari cities
+      const placeholders = allowedCities.map(() => "?").join(", ");
+      query += ` WHERE LOWER(TRIM(city)) IN (${placeholders})`;
+      params.push(...allowedCities);
     }
 
     query += ` ORDER BY id DESC`;
@@ -251,5 +290,39 @@ export const markTripBookingAsRead = async (id) => {
     return result;
   } catch (error) {
     throw new Error(`markTripBookingAsRead failed: ${error.message}`);
+  }
+};
+
+const ALLOWED_ACTIONS = ["RFQ", "Lost", "Ringing", "Call back", "Other"];
+
+export const updateWebsiteGacAction = async (id, action, userCities = []) => {
+  try {
+    if (!ALLOWED_ACTIONS.includes(action)) {
+      throw new Error(
+        `Invalid action. Allowed values: ${ALLOWED_ACTIONS.join(", ")}`,
+      );
+    }
+
+    // user ke paas koi city nahi hai to update allowed nahi
+    if (!Array.isArray(userCities) || userCities.length === 0) {
+      return { affectedRows: 0 };
+    }
+
+    const allowedCities = userCities.map((c) => c.trim().toLowerCase());
+    const placeholders = allowedCities.map(() => "?").join(", ");
+
+    // sirf wahi record update ho jo user ki city ka ho
+    const query = `
+      UPDATE website_gac
+      SET action = ?
+      WHERE id = ?
+        AND LOWER(TRIM(city)) IN (${placeholders})
+    `;
+
+    const [result] = await pool.execute(query, [action, id, ...allowedCities]);
+
+    return result;
+  } catch (error) {
+    throw new Error(`updateWebsiteGacAction failed: ${error.message}`);
   }
 };
