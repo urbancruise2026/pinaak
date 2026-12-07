@@ -3,7 +3,16 @@
 import React from "react";
 import { endMyBreak, fetchMyBreak, startMyBreak } from "../ivrSlice";
 import { formatMinutes, splitDateTime } from "../ivr.utils";
+import { getBreakPreview } from "../ivrApi";
+import type { BreakLevel, BreakPreview } from "../ivr.types";
 import { useIvrDispatch, useIvrState, useNotice } from "./shared";
+
+const LEVEL_CLS: Record<BreakLevel | "none", string> = {
+  green: "border-green-300 bg-green-50 text-green-800",
+  orange: "border-orange-300 bg-orange-50 text-orange-800",
+  red: "border-red-300 bg-red-50 text-red-800",
+  none: "border-slate-200 bg-slate-50 text-slate-700",
+};
 
 const MO_LABEL: Record<string, { text: string; cls: string }> = {
   blocked: { text: "Calls paused in MyOperator", cls: "bg-green-100 text-green-700" },
@@ -24,6 +33,8 @@ const BreakButton: React.FC<{ onChanged: () => void }> = ({ onChanged }) => {
   const [agentId, setAgentId] = React.useState<number | null>(null);
   const [reason, setReason] = React.useState("");
   const [now, setNow] = React.useState(() => Date.now());
+  const [preview, setPreview] = React.useState<BreakPreview | null>(null);
+  const [checking, setChecking] = React.useState(false);
 
   React.useEffect(() => {
     dispatch(fetchMyBreak());
@@ -71,11 +82,29 @@ const BreakButton: React.FC<{ onChanged: () => void }> = ({ onChanged }) => {
     }
   };
 
-  const start = () =>
+  const doStart = () =>
     run(
       () => dispatch(startMyBreak({ agentId: agent.id, reason: reason.trim() || undefined })).unwrap(),
       `${agent.name} is on break`,
-    ).then(() => setReason(""));
+    ).then(() => {
+      setReason("");
+      setPreview(null);
+    });
+
+  // Ask the server first: who is already on break + is this inside my scheduled time?
+  // Nothing to warn about -> start straight away, otherwise ask for confirmation.
+  const start = async () => {
+    setChecking(true);
+    try {
+      const p = await getBreakPreview(agent.id);
+      if (p.onBreak.length > 0 || p.mySchedule.status !== "green") setPreview(p);
+      else await doStart();
+    } catch {
+      await doStart(); // never block a break because the check failed
+    } finally {
+      setChecking(false);
+    }
+  };
   const end = () => run(() => dispatch(endMyBreak(agent.id)).unwrap(), `${agent.name} is back`);
 
   return (
@@ -100,9 +129,13 @@ const BreakButton: React.FC<{ onChanged: () => void }> = ({ onChanged }) => {
 
       {open ? (
         <>
-          <span className="rounded-full bg-orange-100 px-3 py-1 text-xs font-semibold text-orange-700">
-            On break since {splitDateTime(open.startedAt).time} ({formatMinutes(runningMin)}, auto-ends at{" "}
-            {me.maxMinutes}m)
+          <span
+            title={open.info?.message}
+            className={`rounded-full border px-3 py-1 text-xs font-semibold ${LEVEL_CLS[open.info?.status ?? "orange"]}`}
+          >
+            On break since {splitDateTime(open.startedAt).time} ({formatMinutes(runningMin)}
+            {open.info?.slot ? `, allowed till ${open.info.slot.end}` : ""}
+            {open.info?.overMinutes ? `, ${open.info.overMinutes} min over` : ""})
           </span>
           {mo && <span className={`rounded-full px-2 py-1 text-xs ${mo.cls}`}>{mo.text}</span>}
           <button
@@ -126,10 +159,10 @@ const BreakButton: React.FC<{ onChanged: () => void }> = ({ onChanged }) => {
           <button
             type="button"
             onClick={start}
-            disabled={loading.action}
+            disabled={loading.action || checking}
             className="rounded bg-orange-500 px-3 py-1 text-sm font-semibold text-white disabled:opacity-50"
           >
-            Start break
+            {checking ? "Checking..." : "Start break"}
           </button>
           {!me.syncEnabled && (
             <span className="rounded bg-red-100 px-2 py-1 text-xs text-red-700">
@@ -142,6 +175,64 @@ const BreakButton: React.FC<{ onChanged: () => void }> = ({ onChanged }) => {
             </span>
           )}
         </>
+      )}
+
+      {(me.team ?? []).length > 0 && (
+        <div className="flex w-full flex-wrap gap-1.5 pt-1">
+          {(me.team ?? []).map((t) => (
+            <span
+              key={t.breakId}
+              title={t.message}
+              className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${LEVEL_CLS[t.status]}`}
+            >
+              {t.agentName} on break{t.slot ? ` ${t.slot.start}-${t.slot.end}` : ""}
+            </span>
+          ))}
+        </div>
+      )}
+
+      {preview && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div className="w-full max-w-md space-y-3 rounded-2xl bg-white p-5 shadow-2xl">
+            <h3 className="text-base font-bold text-slate-900">Take a break now?</h3>
+
+            {preview.onBreak.length > 0 && (
+              <div
+                className={`space-y-1 rounded-lg border p-3 text-sm ${
+                  LEVEL_CLS[preview.level === "none" ? "orange" : preview.level]
+                }`}
+              >
+                <p className="font-semibold">{preview.message}</p>
+                {preview.onBreak.map((t) => (
+                  <p key={t.breakId} className="text-xs">
+                    {t.message}
+                  </p>
+                ))}
+                {preview.level !== "none" && (
+                  <p className="text-xs font-bold">
+                    {preview.level === "red" ? "Too many agents on break - admin will be notified." : "3 agents on break - admin will be notified."}
+                  </p>
+                )}
+              </div>
+            )}
+
+            <p className={`rounded-lg border p-3 text-sm ${LEVEL_CLS[preview.mySchedule.status]}`}>{preview.mySchedule.message}</p>
+
+            <div className="flex justify-end gap-2 pt-1">
+              <button type="button" onClick={() => setPreview(null)} className="rounded border px-3 py-1.5 text-sm font-semibold text-slate-700">
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={doStart}
+                disabled={loading.action}
+                className="rounded bg-orange-500 px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-50"
+              >
+                Yes, start break
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

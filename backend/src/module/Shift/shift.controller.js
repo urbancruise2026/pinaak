@@ -8,12 +8,24 @@ import {
   listCities,
   countCitiesByIds,
   createCity,
+  createAgent,
   updateCity,
 } from "./shift.model.js";
+import {
+  searchStaff,
+  linkAgent,
+  getAbsences as findAbsences,
+} from "./shift.hrms.js";
 
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 const CALL_TYPES = ["inbound", "outbound"];
-const OUTBOUND_PURPOSES = ["last_day_missed", "corp_calling"];
+const OUTBOUND_PURPOSES = [
+  "last_day_missed",
+  "corp_calling",
+  "gac",
+  "gaq",
+  "whatsapp",
+];
 const MAX_WINDOWS = 20;
 
 const bad = (res, message) =>
@@ -33,10 +45,15 @@ function checkSlot(label, start, end) {
   return null;
 }
 
-const overlaps = (list) => {
-  const sorted = [...list].sort((a, b) => a.start.localeCompare(b.start));
-  return sorted.some((w, i) => i > 0 && w.start < sorted[i - 1].end);
-};
+// Overlap is only checked inside the same type, so an agent can take
+// incoming and outbound at the same time.
+const overlaps = (list) =>
+  ["inbound", "outbound"].some((type) => {
+    const sorted = list
+      .filter((w) => w.type === type)
+      .sort((a, b) => a.start.localeCompare(b.start));
+    return sorted.some((w, i) => i > 0 && w.start < sorted[i - 1].end);
+  });
 
 export const getAgents = asyncHandler(async (req, res) => {
   const data = await listAgentsWithSettings();
@@ -125,7 +142,7 @@ export const saveAgent = asyncHandler(async (req, res) => {
   if (overlaps(callWindows)) {
     return bad(
       res,
-      "Call duty times overlap (an agent cannot take inbound and outbound at the same time)",
+      "Two incoming times overlap, or two outbound times overlap",
     );
   }
 
@@ -148,6 +165,22 @@ export const saveAgent = asyncHandler(async (req, res) => {
     req.user?.id,
   );
   res.json({ success: true, message: "Saved" });
+});
+
+export const addAgent = asyncHandler(async (req, res) => {
+  const ivrName = String(req.body?.ivrName ?? "").trim();
+  const staffName = String(req.body?.staffName ?? "").trim();
+  if (!ivrName) return bad(res, "Agent name is required");
+  if (ivrName.length > 100) return bad(res, "Agent name is too long");
+  if (staffName.length > 150) return bad(res, "Staff name is too long");
+
+  try {
+    const id = await createAgent({ ivrName, staffName });
+    res.status(201).json({ success: true, data: { id } });
+  } catch (e) {
+    if (e.code === "ER_DUP_ENTRY") return bad(res, "An agent with this name already exists");
+    throw e;
+  }
 });
 
 export const getCities = asyncHandler(async (req, res) => {
@@ -186,4 +219,52 @@ export const editCity = asyncHandler(async (req, res) => {
     if (e.code === "ER_DUP_ENTRY") return bad(res, "City already exists");
     throw e;
   }
+});
+
+/* ---------- HRMS link + absences ---------- */
+
+export const searchHrmsStaff = asyncHandler(async (req, res) => {
+  const q = String(req.query?.q ?? "").trim();
+  if (q.length < 2) return res.json({ success: true, data: [] });
+  const data = await searchStaff(q.slice(0, 60));
+  res.json({ success: true, data });
+});
+
+export const linkAgentStaff = asyncHandler(async (req, res) => {
+  const agentId = Number(req.params.agentId);
+  if (!Number.isInteger(agentId) || agentId <= 0) return bad(res, "Invalid agent");
+  if (!(await agentExists(agentId))) {
+    return res.status(404).json({ success: false, message: "Agent not found" });
+  }
+
+  const raw = req.body?.hrmsStaffId;
+  const staffId = raw === null || raw === undefined ? null : Number(raw);
+  if (staffId !== null && (!Number.isInteger(staffId) || staffId <= 0))
+    return bad(res, "Invalid staff");
+  const sync = req.body?.sync !== false;
+
+  try {
+    const result = await linkAgent(agentId, staffId, sync, req.user?.id);
+    if (result.notFound)
+      return res.status(404).json({ success: false, message: "Staff not found in HRMS" });
+    res.json({ success: true, data: result });
+  } catch (e) {
+    if (e.code === "ER_DUP_ENTRY")
+      return bad(res, "This staff member is already linked to another agent");
+    throw e;
+  }
+});
+
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+export const getAbsences = asyncHandler(async (req, res) => {
+  const from = String(req.query?.from ?? "");
+  const to = String(req.query?.to ?? "");
+  if (!DATE_RE.test(from) || !DATE_RE.test(to) || to < from)
+    return bad(res, "from and to must be YYYY-MM-DD dates");
+  const days = (new Date(to) - new Date(from)) / 86400000;
+  if (days > 62) return bad(res, "Date range too long");
+
+  const data = await findAbsences(from, to);
+  res.json({ success: true, data });
 });
