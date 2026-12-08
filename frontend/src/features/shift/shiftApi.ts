@@ -28,6 +28,11 @@ export type ShiftAgent = {
   hrmsStaffId: number | null;
   hrmsStaffName: string | null;
 
+  // Paused only inside the Shift module (not taking calls for now)
+  isPaused: boolean;
+  pausedUntil: string; // YYYY-MM-DD or "" (until admin resumes)
+  pausedReason: string;
+
   // Office timing (Mon-Sat). Sunday has its own timing, default 10:30 - 18:30
   shiftStart: string; // "HH:MM" or ""
   shiftEnd: string;
@@ -116,7 +121,7 @@ export type HrmsStaff = {
 export type ShiftAbsence = {
   agentId: number;
   date: string; // YYYY-MM-DD
-  kind: "leave" | "absent";
+  kind: "leave" | "absent" | "paused";
   leaveType: string;
   half: boolean;
 };
@@ -143,5 +148,43 @@ export async function fetchShiftAbsences(
   to: string,
 ): Promise<ShiftAbsence[]> {
   const res = await api.get("/shift/absences", { params: { from, to } });
+  return res.data.data;
+}
+
+export type CallFlowData = {
+  weeks: number;
+  from: string;
+  to: string;
+  offsetMin: number;
+  avgHandleSec: number;
+  totalCalls: number;
+  directionCheck: { direction: string; response: string; count: number }[];
+  days: { inbound: number[]; missed: number[]; outbound: number[] }[];
+};
+
+export async function fetchCallFlow(weeks = 8): Promise<CallFlowData> {
+  const res = await api.get("/shift/call-flow", { params: { weeks } });
+  return res.data.data;
+}
+
+export async function pauseShiftAgent(
+  agentId: number,
+  payload: { paused: boolean; until?: string; reason?: string },
+) {
+  await api.put(`/shift/agents/${agentId}/pause`, payload);
+}
+
+export type CallRangeData = {
+  from: string;
+  to: string;
+  slots: { inbound: number[]; missed: number[]; outbound: number[] };
+  daily: { date: string; inbound: number; missed: number; outbound: number }[];
+};
+
+export async function fetchCallRange(
+  from: string,
+  to: string,
+): Promise<CallRangeData> {
+  const res = await api.get("/shift/call-flow/range", { params: { from, to } });
   return res.data.data;
 }

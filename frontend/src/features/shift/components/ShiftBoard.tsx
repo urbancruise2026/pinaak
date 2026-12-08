@@ -11,11 +11,13 @@ import {
   Eye,
   LayoutList,
   MapPin,
+  Pause,
   Pencil,
   Plus,
   RefreshCw,
   Search,
   Link2,
+  Sparkles,
   UserPlus,
   X,
 } from "lucide-react";
@@ -43,6 +45,8 @@ import {
   weekDates,
 } from "../shiftUtils";
 import LinkStaffModal from "./LinkStaffModal";
+import SmartPlan from "./SmartPlan";
+import PauseAgentModal from "./PauseAgentModal";
 import AgentEditModal from "./AgentEditModal";
 import DayRoster from "./DayRoster";
 
@@ -51,7 +55,7 @@ function errMsg(e: unknown, fallback: string) {
   return anyE?.response?.data?.message || anyE?.message || fallback;
 }
 
-type Tab = "roster" | "agents";
+type Tab = "roster" | "agents" | "plan";
 
 export default function ShiftBoard() {
   const currentUser = useSelector((state: RootState) => state.user.currentUser);
@@ -69,6 +73,7 @@ export default function ShiftBoard() {
   const [adding, setAdding] = useState(false);
   const [absences, setAbsences] = useState<ShiftAbsence[]>([]);
   const [linkingId, setLinkingId] = useState<number | null>(null);
+  const [pausingId, setPausingId] = useState<number | null>(null);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [toast, setToast] = useState<{ text: string; ok: boolean } | null>(null);
 
@@ -113,7 +118,9 @@ export default function ShiftBoard() {
   const sortedAgents = useMemo(
     () =>
       [...agents].sort((a, b) => {
-        if (a.isActive !== b.isActive) return a.isActive ? -1 : 1;
+        // Paused agents go to the very bottom
+        const rank = (x: ShiftAgent) => (x.isPaused ? 2 : x.isActive ? 0 : 1);
+        if (rank(a) !== rank(b)) return rank(a) - rank(b);
         const as = a.shiftStart ? toMin(a.shiftStart) : Infinity;
         const bs = b.shiftStart ? toMin(b.shiftStart) : Infinity;
         if (as !== bs) return as < bs ? -1 : 1;
@@ -274,6 +281,9 @@ export default function ShiftBoard() {
           <TabBtn active={tab === "agents"} onClick={() => setTab("agents")}>
             <LayoutList className="h-4 w-4" /> Agents
           </TabBtn>
+          <TabBtn active={tab === "plan"} onClick={() => setTab("plan")}>
+            <Sparkles className="h-4 w-4" /> Smart Plan
+          </TabBtn>
         </div>
 
         {loading && agents.length === 0 ? (
@@ -282,6 +292,13 @@ export default function ShiftBoard() {
           </div>
         ) : tab === "roster" ? (
           <DayRoster agents={agents} absences={absences} />
+        ) : tab === "plan" ? (
+          <SmartPlan
+            agents={agents}
+            canEdit={canEdit}
+            onSave={saveAgent}
+            onNotify={showToast}
+          />
         ) : (
           <>
             {/* Cities */}
@@ -371,7 +388,7 @@ export default function ShiftBoard() {
                         <tr
                           key={a.id}
                           className={`border-t border-slate-100 align-top hover:bg-slate-50 ${
-                            a.isActive ? "" : "opacity-60"
+                            a.isActive && !a.isPaused ? "" : "opacity-60"
                           }`}
                         >
                           {/* Agent + shift timing below the name */}
@@ -386,6 +403,13 @@ export default function ShiftBoard() {
                                 a.staffName || "Not linked to staff"
                               )}
                             </p>
+                            {a.isPaused && (
+                              <span className="mt-1 inline-flex items-center gap-1 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold uppercase text-amber-800">
+                                <Pause className="h-3 w-3" /> Paused
+                                {a.pausedUntil ? ` until ${a.pausedUntil}` : ""}
+                                {a.pausedReason ? ` - ${a.pausedReason}` : ""}
+                              </span>
+                            )}
                             {!a.isActive && (
                               <span className="mt-1 inline-block rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-bold uppercase text-slate-500">
                                 Inactive
@@ -485,6 +509,18 @@ export default function ShiftBoard() {
                               </button>
                               <br />
                               <button
+                                onClick={() => setPausingId(a.id)}
+                                className={`mb-2 inline-flex items-center gap-1.5 rounded-lg border px-4 py-2 text-sm font-semibold transition ${
+                                  a.isPaused
+                                    ? "border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100"
+                                    : "border-slate-200 bg-white text-slate-700 hover:border-orange-300 hover:text-orange-600"
+                                }`}
+                              >
+                                <Pause className="h-4 w-4" />{" "}
+                                {a.isPaused ? "Paused" : "Pause"}
+                              </button>
+                              <br />
+                              <button
                                 onClick={() => setEditingId(a.id)}
                                 className="inline-flex items-center gap-1.5 rounded-lg bg-orange-600 px-4 py-2 text-sm font-semibold text-white shadow transition hover:bg-orange-700"
                               >
@@ -519,6 +555,18 @@ export default function ShiftBoard() {
           onClose={() => setLinkingId(null)}
           onDone={async (msg) => {
             setLinkingId(null);
+            showToast(msg);
+            await load();
+          }}
+        />
+      )}
+
+      {pausingId !== null && canEdit && agents.find((a) => a.id === pausingId) && (
+        <PauseAgentModal
+          agent={agents.find((a) => a.id === pausingId)!}
+          onClose={() => setPausingId(null)}
+          onDone={async (msg) => {
+            setPausingId(null);
             showToast(msg);
             await load();
           }}
