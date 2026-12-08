@@ -42,14 +42,27 @@ export default function DayRoster({
   const dateStr = week.byDow[dow];
 
   // People on approved leave / marked absent on the selected date
-  const away = useMemo(
-    () =>
-      absences
-        .filter((x) => x.date === dateStr)
-        .map((x) => ({ ...x, agent: agents.find((a) => a.id === x.agentId) }))
-        .filter((x) => x.agent && x.agent.isActive),
-    [absences, agents, dateStr],
-  );
+  const away = useMemo(() => {
+    const paused = agents
+      .filter(
+        (a) =>
+          a.isActive && a.isPaused && (!a.pausedUntil || dateStr <= a.pausedUntil),
+      )
+      .map((a) => ({
+        agentId: a.id,
+        date: dateStr,
+        kind: "paused" as const,
+        leaveType: a.pausedReason,
+        half: false,
+        agent: a,
+      }));
+    const pausedIds = new Set(paused.map((p) => p.agentId));
+    const others = absences
+      .filter((x) => x.date === dateStr && !pausedIds.has(x.agentId))
+      .map((x) => ({ ...x, agent: agents.find((a) => a.id === x.agentId) }))
+      .filter((x) => x.agent && x.agent.isActive);
+    return [...paused, ...others];
+  }, [absences, agents, dateStr]);
   const fullyAway = useMemo(
     () => new Set(away.filter((x) => !x.half).map((x) => x.agentId)),
     [away],
@@ -162,7 +175,7 @@ export default function DayRoster({
           <div className="flex flex-wrap items-center gap-2 border-l border-slate-200 pl-6">
             <span className="flex items-center gap-2 text-base font-bold text-slate-800">
               <UserX className="h-5 w-5 text-rose-500" />
-              On leave / Absent
+              On leave / Absent / Paused
               <span className="rounded-full bg-rose-100 px-2 py-0.5 text-sm text-rose-700">
                 {away.length}
               </span>
@@ -181,7 +194,9 @@ export default function DayRoster({
                   (
                   {x.kind === "absent"
                     ? "Absent"
-                    : `${x.half ? "Half day " : ""}${x.leaveType || "Leave"}`}
+                    : x.kind === "paused"
+                      ? `Paused${x.leaveType ? `: ${x.leaveType}` : ""}`
+                      : `${x.half ? "Half day " : ""}${x.leaveType || "Leave"}`}
                   )
                 </span>
               </span>
