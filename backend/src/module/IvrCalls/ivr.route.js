@@ -42,7 +42,7 @@ router.put("/agents/:id/logins", requireManage, c.putAgentLogins);
 router.get("/staff-search", requireManage, c.searchStaff);
 
 // Sync + debug
-router.post("/sync", c.syncNow); // every user with IVR access (requireAccess applies router-wide)
+router.post("/sync", c.syncNow);
 router.get("/debug/sample", requireSuperAdmin, c.debugSample);
 router.get("/debug/codes", requireSuperAdmin, c.debugCodes);
 router.get("/debug/webhook-events", requireSuperAdmin, c.debugWebhookEvents);
