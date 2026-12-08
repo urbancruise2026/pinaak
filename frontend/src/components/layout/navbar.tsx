@@ -59,6 +59,7 @@ const normalizeRole = (role: unknown): string => {
     superadmin: "superadmin",
     "city manager": "city manager",
     "team leader": "team leader",
+    teamleader: "team leader",
     "team leader sales": "team leader-sales",
     "pre sales executive": "pre-sales executive",
     "pre-sales executive": "pre-sales executive",
@@ -754,6 +755,12 @@ export function Navbar() {
   const isSeoTlDigitalMarketing = isSeoTl && isDigitalMarketingDept;
   const isPresalesExecutive = normalizedRole === "pre-sales executive";
 
+  // All presales variants (used for the Website button)
+  const isPresalesRole =
+    isPresalesExecutive ||
+    normalizedRole === "presales" ||
+    normalizedRole === "presale";
+
   const isTelesales =
     normalizedRole === "telesales" || normalizedRole === "tele sales";
 
@@ -798,13 +805,14 @@ export function Navbar() {
     isSuperAdmin || isManager || isCityManager || isTeamLeaderSales;
 
   // Who can see the Website dropdown (GAC Table / GAQ Table).
-  // To show it to everyone who sees the Leads menu, use: canSeeLeadsMenu
+  // Presales + Team Leader can now see it too.
   const canSeeWebsite =
     isSuperAdmin ||
     isManager ||
     isCityManager ||
     isTeamLeader ||
     isTeamLeaderSales ||
+    isPresalesRole ||
     isSeoExecutiveDigitalMarketing ||
     isSeoTlDigitalMarketing;
 
@@ -1029,7 +1037,7 @@ export function Navbar() {
   const isShiftActive = is("/dashboard/shift");
   // SHIFT button only appears inside the Leads or IVR modules
   const isLeadsModule = is("/dashboard/leads");
-  const isIvrModule = is("/dashboard/ivr-report");
+  const isIvrModule = is("/dashboard/ivr-reports");
   const showShiftButton = canSeeShift && (isLeadsModule || isIvrModule);
 
   return (
@@ -1305,7 +1313,7 @@ export function Navbar() {
                   </Dropdown>
                 )}
 
-                {/* Website (right next to Tracking) */}
+                {/* Website (right next to Tracking) — now visible to Presales + Team Leader too */}
                 {canSeeWebsite && (
                   <Dropdown
                     open={openMenu === "website-menu"}
