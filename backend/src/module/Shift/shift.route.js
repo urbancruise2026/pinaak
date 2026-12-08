@@ -7,6 +7,9 @@ import {
   searchHrmsStaff,
   linkAgentStaff,
   getAbsences,
+  getCallFlowData,
+  getCallRangeData,
+  pauseAgent,
   getCities,
   addCity,
   editCity,
@@ -60,10 +63,13 @@ router.use(verifyJWT);
 router.get("/agents", requireViewer, getAgents);
 router.get("/cities", requireViewer, getCities);
 router.get("/absences", requireViewer, getAbsences);
+router.get("/call-flow", requireViewer, getCallFlowData);
+router.get("/call-flow/range", requireViewer, getCallRangeData);
 
 // Edit (admin only)
 router.get("/hrms-staff", requireAdmin, searchHrmsStaff);
 router.post("/agents", requireAdmin, addAgent);
+router.put("/agents/:agentId/pause", requireAdmin, pauseAgent);
 router.put("/agents/:agentId/link", requireAdmin, linkAgentStaff);
 router.put("/agents/:agentId", requireAdmin, saveAgent);
 router.post("/cities", requireAdmin, addCity);

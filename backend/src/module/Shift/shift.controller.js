@@ -9,8 +9,10 @@ import {
   countCitiesByIds,
   createCity,
   createAgent,
+  setAgentPaused,
   updateCity,
 } from "./shift.model.js";
+import { getCallFlow, getCallRange } from "./shift.callflow.js";
 import {
   searchStaff,
   linkAgent,
@@ -266,5 +268,45 @@ export const getAbsences = asyncHandler(async (req, res) => {
   if (days > 62) return bad(res, "Date range too long");
 
   const data = await findAbsences(from, to);
+  res.json({ success: true, data });
+});
+
+export const getCallFlowData = asyncHandler(async (req, res) => {
+  const weeks = Math.min(Math.max(parseInt(req.query?.weeks, 10) || 8, 1), 26);
+  const data = await getCallFlow(weeks);
+  res.json({ success: true, data });
+});
+
+export const pauseAgent = asyncHandler(async (req, res) => {
+  const agentId = Number(req.params.agentId);
+  if (!Number.isInteger(agentId) || agentId <= 0) return bad(res, "Invalid agent");
+  if (!(await agentExists(agentId))) {
+    return res.status(404).json({ success: false, message: "Agent not found" });
+  }
+
+  const paused = req.body?.paused === true;
+  const until = req.body?.until ? String(req.body.until) : null;
+  const reason = String(req.body?.reason ?? "").trim().slice(0, 150) || null;
+
+  if (paused && until) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(until) || Number.isNaN(Date.parse(until)))
+      return bad(res, "Invalid date");
+    const todayIst = new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
+    if (until < todayIst) return bad(res, "Date cannot be in the past");
+  }
+
+  await setAgentPaused(agentId, { paused, until, reason }, req.user?.id);
+  res.json({ success: true });
+});
+
+export const getCallRangeData = asyncHandler(async (req, res) => {
+  const from = String(req.query?.from ?? "");
+  const to = String(req.query?.to ?? "");
+  if (!DATE_RE.test(from) || !DATE_RE.test(to) || to < from)
+    return bad(res, "from and to must be YYYY-MM-DD dates");
+  const days = (new Date(to) - new Date(from)) / 86400000;
+  if (days > 366) return bad(res, "Date range too long (max 1 year)");
+
+  const data = await getCallRange(from, to);
   res.json({ success: true, data });
 });

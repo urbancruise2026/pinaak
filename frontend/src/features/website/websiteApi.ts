@@ -1,13 +1,51 @@
 import axiosInstance from "@/lib/axioInstance";
 
+// ─────────────────────────────────────────────
+// CONSTANTS & TYPES
+// ─────────────────────────────────────────────
+
+export const GAC_ACTIONS = [
+  "RFQ",
+  "Lost",
+  "Ringing",
+  "Call back",
+  "Other",
+] as const;
+
+export type GacAction = (typeof GAC_ACTIONS)[number];
+
 export interface WebsiteGacRecord {
   id: number;
   name: string;
   country_code: string;
   phone: string;
   city: string;
+  action: GacAction | null;
   created_at: string;
   is_read: number;
+}
+
+// 🆕 GAC list ke filters (city + date)
+export interface GacFilters {
+  city?: string; // "all" | "mumbai" | "delhi" ...
+  date?: string; // "YYYY-MM-DD" | "all"
+  statsDate?: string; // stats ka anchor din "YYYY-MM-DD" (date="all" ho to aaj)
+  silent?: boolean; // true => loading skeleton nahi dikhana (sirf UI ke liye)
+}
+
+// 🆕 Day-wise stats (sparkline + yesterday compare ke liye)
+// Stat card / series ke keys (backend GacStatKey se same)
+export type GacStatKey = "total" | "read" | "unread" | GacAction;
+
+export interface GacStats {
+  dates: string[]; // ["2026-12-02", ..., "2026-12-08"] (last = selected din)
+  series: Record<GacStatKey, number[]>; // har key ke liye dates jitni length
+}
+
+// 🆕 /website-gac/gac ka data: list + stats ek hi response me
+export interface GacListPayload {
+  list: WebsiteGacRecord[];
+  stats: GacStats | null;
 }
 
 export interface TripBookingRecord {
@@ -30,7 +68,7 @@ export interface TripBookingRecord {
   city: string;
   vehicle_category: string;
   created_at: string;
-  is_read: number; // 🆕 mark-read feature ke liye add kiya
+  is_read: number;
 }
 
 export interface CreateTripBookingPayload {
@@ -56,6 +94,7 @@ export interface CreateWebsiteGacPayload {
   country_code: string;
   city: string;
 }
+
 interface ApiResponse<T> {
   success: boolean;
   data: T;
@@ -63,26 +102,6 @@ interface ApiResponse<T> {
   message?: string;
 }
 
-export const GAC_ACTIONS = [
-  "RFQ",
-  "Lost",
-  "Ringing",
-  "Call back",
-  "Other",
-] as const;
-
-export type GacAction = (typeof GAC_ACTIONS)[number];
-
-export interface WebsiteGacRecord {
-  id: number;
-  name: string;
-  country_code: string;
-  phone: string;
-  city: string;
-  action: GacAction | null; // 🆕
-  created_at: string;
-  is_read: number;
-}
 // ─── CREATE WEBSITE GAC ──────────────────────────────────────
 
 export const createWebsiteGacApi = async (
@@ -113,26 +132,47 @@ export const createWebsiteGacApi = async (
 };
 
 // ─────────────────────────────────────────────
-// GET ALL WEBSITE GAC
+// GET ALL WEBSITE GAC  (city + date filter)
 // ─────────────────────────────────────────────
 
 export const getWebsiteGacApi = async (
-  city?: string,
+  filters: GacFilters = {},
 ): Promise<{
   data: WebsiteGacRecord[];
   count: number;
+  stats: GacStats | null;
 }> => {
   try {
-    const response = await axiosInstance.get<ApiResponse<WebsiteGacRecord[]>>(
-      "/website-gac/gac",
-      {
-        params: city && city !== "all" ? { city } : {},
-      },
-    );
+    const { city, date, statsDate } = filters;
+
+    const params: Record<string, string> = {};
+    if (city && city !== "all") params.city = city;
+    if (date && date !== "all") params.date = date;
+    if (statsDate) params.stats_date = statsDate;
+
+    const response = await axiosInstance.get<
+      ApiResponse<GacListPayload | WebsiteGacRecord[]>
+    >("/website-gac/gac", { params });
+
+    const payload = response.data.data;
+
+    let rows: WebsiteGacRecord[] = [];
+    let stats: GacStats | null = null;
+
+    if (Array.isArray(payload)) {
+      // purana format (sirf array)
+      rows = payload;
+    } else if (payload && Array.isArray((payload as GacListPayload).list)) {
+      rows = (payload as GacListPayload).list;
+      stats = (payload as GacListPayload).stats ?? null;
+    } else {
+      console.error("❌ /website-gac/gac ka response format galat:", payload);
+    }
 
     return {
-      data: response.data.data ?? [],
-      count: response.data.count ?? response.data.data.length ?? 0,
+      data: rows,
+      count: response.data.count ?? rows.length,
+      stats,
     };
   } catch (error: any) {
     throw new Error(
@@ -143,6 +183,8 @@ export const getWebsiteGacApi = async (
     );
   }
 };
+
+// ─── CREATE TRIP BOOKING ─────────────────────────────────
 
 export const createTripBookingApi = async (
   payload: CreateTripBookingPayload,
@@ -258,7 +300,7 @@ export const markWebsiteGacReadApi = async (id: number): Promise<void> => {
   }
 };
 
-// 🆕 ─── MARK TRIP BOOKING AS READ ─────────────────────────────
+// ─── MARK TRIP BOOKING AS READ ─────────────────────────────
 
 export const markTripBookingReadApi = async (id: number): Promise<void> => {
   try {
@@ -278,7 +320,7 @@ export const markTripBookingReadApi = async (id: number): Promise<void> => {
   }
 };
 
-// 🆕 ─── UPDATE WEBSITE GAC ACTION ─────────────────────────────
+// ─── UPDATE WEBSITE GAC ACTION ─────────────────────────────
 
 export const updateWebsiteGacActionApi = async (
   id: number,

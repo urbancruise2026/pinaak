@@ -1,7 +1,6 @@
 import { pool } from "../../config/mySqlDB.js";
 import { ApiError } from "../../utils/ApiError.js";
 
-// ---------- helpers ----------
 const toNum = (v) => {
   if (v === "" || v === null || v === undefined) return 0;
   const n = Number(v);
@@ -22,7 +21,6 @@ const toStr = (v) => {
 
 const toDate = (v) => toStr(v); // "YYYY-MM-DD" ya null
 
-// customer_amount / vendor_amount JSON string bhi ho sakta hai, array bhi
 const parseArray = (value) => {
   if (!value) return [];
   if (Array.isArray(value)) return value;
@@ -34,7 +32,6 @@ const parseArray = (value) => {
   }
 };
 
-// Payment rows ko dsr_payments ke format me convert karo
 const buildPaymentRows = (dsrId, type, list) => {
   const p = type === "customer" ? "customer" : "vendor";
   return (
@@ -80,7 +77,6 @@ export const getDsrByLeadId = async (leadId) => {
   }
 };
 
-// ---------- create ----------
 export const createDsrModel = async (payload) => {
   const conn = await pool.getConnection();
 
@@ -130,7 +126,6 @@ export const createDsrModel = async (payload) => {
     );
     const vehicleId = vehRes.insertId;
 
-    // 3. vendor billing
     await conn.execute(
       `INSERT INTO dsr_vendor_billing
         (dsr_vehicle_id, vendor_rate, gst_amt, toll, park_tax,
@@ -149,7 +144,6 @@ export const createDsrModel = async (payload) => {
       ],
     );
 
-    // 4. customer quote
     await conn.execute(
       `INSERT INTO dsr_quotes
         (dsr_id, customer_rate, toll, park_tax, gst_amt, total, tds, remaining_amount)
@@ -179,7 +173,6 @@ export const createDsrModel = async (payload) => {
       ],
     );
 
-    // 6. UC
     await conn.execute(
       `INSERT INTO dsr_uc
         (dsr_id, payment_status, final_balance, before_amount, final_amount, gst)

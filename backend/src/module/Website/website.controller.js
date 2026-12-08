@@ -8,6 +8,7 @@ import {
   createWebsiteGac,
   getAllTripBookings,
   getAllWebsiteGac,
+  getWebsiteGacStats,
   updateWebsiteGacAction,
 } from "./website.model.js";
 import {
@@ -53,16 +54,48 @@ export const createWebsiteGacController = asyncHandler(async (req, res) => {
     .json(new ApiResponse(201, data, "Website GAC submitted successfully"));
 });
 
+// ⚠️ Is controller ko apni existing controller file me replace kar do
+
+// ✅ Naya controller — apni controller file me add karo
+// (getWebsiteGacStats ko service file se import karna mat bhoolna)
+
+const isDate = (v) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
+
 export const getWebsiteGacController = asyncHandler(async (req, res) => {
-  const { city } = req.query;
+  /** @type {GacListQuery} */
+  const { city, date, stats_date } = req.query;
   const userCities = req.user?.city_names || [];
 
-  const data = await getAllWebsiteGac(city, userCities);
+  // stats ka anchor din: stats_date > date > (khali => service aaj ka lega)
+  const statsAnchor = isDate(stats_date)
+    ? stats_date
+    : isDate(date)
+      ? date
+      : undefined;
+
+  const [list, stats] = await Promise.all([
+    getAllWebsiteGac(city, userCities, date),
+    getWebsiteGacStats(userCities, statsAnchor, 7),
+  ]);
 
   return res
     .status(200)
-    .json(new ApiResponse(200, data, "Website GAC fetched successfully"));
+    .json(
+      new ApiResponse(
+        200,
+        /** @type {GacListPayload} */ ({ list, stats }),
+        "Website GAC fetched successfully",
+      ),
+    );
 });
+
+/*
+  ✅ Route (apni router file me) — IMPORTANT: "/gac/:id/..." wale routes se PEHLE rakhna
+
+  router.get("/gac/stats", verifyJWT, getWebsiteGacStatsController);
+
+  (middleware wahi lagana jo "/gac" GET route pe lagaya hai)
+*/
 
 // ================= CREATE TRIP BOOKING =================
 

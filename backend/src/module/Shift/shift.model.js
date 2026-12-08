@@ -14,6 +14,10 @@ export const listAgentsWithSettings = async () => {
       a.staff_name AS staffName,
       a.is_active  AS isActive,
       s.hrms_staff_id AS hrmsStaffId,
+      COALESCE(s.paused = 1 AND (s.paused_until IS NULL
+        OR s.paused_until >= DATE(DATE_ADD(NOW(), INTERVAL 330 MINUTE))), 0) AS isPaused,
+      COALESCE(DATE_FORMAT(s.paused_until, '%Y-%m-%d'), '') AS pausedUntil,
+      COALESCE(s.paused_reason, '') AS pausedReason,
       COALESCE(TIME_FORMAT(s.shift_start,  '%H:%i'), '')       AS shiftStart,
       COALESCE(TIME_FORMAT(s.shift_end,    '%H:%i'), '')       AS shiftEnd,
       COALESCE(TIME_FORMAT(s.sunday_start, '%H:%i'), '${DEFAULT_SUNDAY_START}') AS sundayStart,
@@ -76,6 +80,7 @@ export const listAgentsWithSettings = async () => {
     ...a,
     hrmsStaffName: a.hrmsStaffId ? (staffNames.get(a.hrmsStaffId) ?? null) : null,
     isActive: !!a.isActive,
+    isPaused: !!Number(a.isPaused),
     weekOff: String(a.weekOff)
       .split(",")
       .filter((x) => x !== "")
@@ -187,6 +192,23 @@ export const countCitiesByIds = async (ids) => {
     [ids],
   );
   return rows[0].c;
+};
+
+export const setAgentPaused = async (
+  agentId,
+  { paused, until, reason },
+  updatedBy,
+) => {
+  await pool.query(
+    `INSERT INTO shift_agent_settings (agent_id, paused, paused_until, paused_reason, updated_by)
+     VALUES (?, ?, ?, ?, ?)
+     ON DUPLICATE KEY UPDATE
+       paused        = VALUES(paused),
+       paused_until  = VALUES(paused_until),
+       paused_reason = VALUES(paused_reason),
+       updated_by    = VALUES(updated_by)`,
+    [agentId, paused ? 1 : 0, paused ? until : null, paused ? reason : null, updatedBy ?? null],
+  );
 };
 
 export const createAgent = async ({ ivrName, staffName }) => {

@@ -2,6 +2,9 @@
 
 import { pool } from "../../config/mySqlDB.js";
 
+/** @typedef {import("./websiteGac.types.js").GacStats} GacStats */
+/** @typedef {import("./websiteGac.types.js").GacStatKey} GacStatKey */
+
 // CREATE WEBSITE GAC
 export const createWebsiteGac = async ({ name, country_code, phone, city }) => {
   try {
@@ -24,48 +27,97 @@ export const createWebsiteGac = async ({ name, country_code, phone, city }) => {
   }
 };
 
-export const getAllWebsiteGac = async (city, userCities = []) => {
+// ================= GET ALL WEBSITE GAC (city + date filter) =================
+// ✅ Ye function missing tha (isi se "getAllWebsiteGac is not defined" aa raha tha)
+
+// Ye "cities" sabhi users ko dikhengi (assignment ki zarurat nahi)
+// Ye "cities" sabhi users ko dikhengi (assignment ki zarurat nahi)
+const GLOBAL_CITIES = ["india"];
+
+export const getAllWebsiteGac = async (city, userCities = [], date) => {
   try {
-    // user ke paas koi city nahi hai to kuch mat dikhao
-    if (!Array.isArray(userCities) || userCities.length === 0) {
-      return [];
-    }
+    // user ki assigned cities (lowercase) + India wali leads sab ke liye
+    const assigned = Array.isArray(userCities)
+      ? userCities
+          .filter((c) => typeof c === "string" && c.trim())
+          .map((c) => c.trim().toLowerCase())
+      : [];
 
-    // sab lowercase me normalize
-    const allowedCities = userCities.map((c) => c.trim().toLowerCase());
+    const allowedCities = [...new Set([...assigned, ...GLOBAL_CITIES])];
 
+    // GAC phone  -> customers.customerPhone (last 10 digit match)
+    // customer   -> leads (latest lead ka status)
     let query = `
       SELECT
-        id,
-        name,
-        country_code,
-        phone,
-        city,
-        action,
-        created_at,
-        is_read
-      FROM website_gac
+        g.id,
+        g.name,
+        g.country_code,
+        g.phone,
+        g.city,
+        g.action,
+        g.created_at,
+        g.is_read,
+        c.id AS customer_id,
+        NULLIF(TRIM(CONCAT_WS(' ', c.firstName, c.middleName, c.lastName)), '') AS customer_name,
+        l.id AS lead_id,
+        l.status AS lead_status
+      FROM website_gac g
+
+      -- har phone (last 10 digit) ka ek hi customer (latest id)
+      LEFT JOIN (
+        SELECT
+          RIGHT(REPLACE(REPLACE(customerPhone, ' ', ''), '-', ''), 10) AS phone10,
+          MAX(id) AS customer_id
+        FROM customers
+        WHERE customerPhone IS NOT NULL AND customerPhone <> ''
+        GROUP BY phone10
+      ) cm
+        ON cm.phone10 = RIGHT(REPLACE(REPLACE(g.phone, ' ', ''), '-', ''), 10)
+      LEFT JOIN customers c ON c.id = cm.customer_id
+
+      -- us customer ki latest lead
+      LEFT JOIN (
+        SELECT customer_id, MAX(id) AS lead_id
+        FROM leads
+        GROUP BY customer_id
+      ) lm ON lm.customer_id = c.id
+      LEFT JOIN leads l ON l.id = lm.lead_id
     `;
+
+    const conditions = [];
     const params = [];
 
+    // ── City filter (assigned cities + India) ──
     if (city && city.toLowerCase() !== "all") {
-      // user ne specific city select ki hai -> sirf tabhi allow karo jab wo uski apni city ho
       const selected = city.trim().toLowerCase();
 
+      // user ko ye city access nahi hai
       if (!allowedCities.includes(selected)) {
-        return []; // user ko ye city access nahi hai
+        return [];
       }
 
-      query += ` WHERE LOWER(TRIM(city)) = ?`;
+      conditions.push(`LOWER(TRIM(g.city)) = ?`);
       params.push(selected);
     } else {
-      // "all" -> user ki sirf apni saari cities
+      // "all" -> user ki apni cities + India
       const placeholders = allowedCities.map(() => "?").join(", ");
-      query += ` WHERE LOWER(TRIM(city)) IN (${placeholders})`;
+      conditions.push(`LOWER(TRIM(g.city)) IN (${placeholders})`);
       params.push(...allowedCities);
     }
 
-    query += ` ORDER BY id DESC`;
+    // ── Date filter (YYYY-MM-DD) — "all" ya empty ho to koi date filter nahi ──
+    if (date && date.toLowerCase() !== "all") {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+        throw new Error("Invalid date format, use YYYY-MM-DD");
+      }
+
+      conditions.push(
+        `g.created_at >= ? AND g.created_at < DATE_ADD(?, INTERVAL 1 DAY)`,
+      );
+      params.push(date, date);
+    }
+
+    query += ` WHERE ${conditions.join(" AND ")} ORDER BY g.id DESC`;
 
     const [rows] = await pool.execute(query, params);
 
@@ -74,6 +126,101 @@ export const getAllWebsiteGac = async (city, userCities = []) => {
     throw new Error(`getAllWebsiteGac failed: ${error.message}`);
   }
 };
+// ================= WEBSITE GAC STATS (last N days) =================
+
+/** @type {GacStatKey[]} */
+const STAT_KEYS = [
+  "total",
+  "read",
+  "unread",
+  "RFQ",
+  "Lost",
+  "Ringing",
+  "Call back",
+  "Other",
+];
+
+/**
+ * UTC-safe date add: ("2026-12-08", -1) => "2026-12-07"
+ * @param {string} dateStr
+ * @param {number} n
+ */
+const addDays = (dateStr, n) => {
+  const d = new Date(`${dateStr}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+};
+
+export const getWebsiteGacStats = async (userCities = [], date, days = 7) => {
+  try {
+    const span = Math.min(Math.max(Number(days) || 7, 2), 31);
+
+    // anchor date (default: aaj)
+    const anchor =
+      date && /^\d{4}-\d{2}-\d{2}$/.test(date)
+        ? date
+        : new Date().toISOString().slice(0, 10);
+
+    const dates = Array.from({ length: span }, (_, i) =>
+      addDays(anchor, i - (span - 1)),
+    );
+
+    const series = /** @type {GacStats["series"]} */ (
+      Object.fromEntries(STAT_KEYS.map((k) => [k, new Array(span).fill(0)]))
+    );
+
+    if (!Array.isArray(userCities) || userCities.length === 0) {
+      return { dates, series };
+    }
+
+    const allowedCities = userCities.map((c) => c.trim().toLowerCase());
+    const placeholders = allowedCities.map(() => "?").join(", ");
+
+    const query = `
+      SELECT
+        DATE_FORMAT(created_at, '%Y-%m-%d') AS day,
+        COUNT(*) AS total,
+        SUM(CASE WHEN is_read = 1 THEN 1 ELSE 0 END) AS read_count,
+        SUM(CASE WHEN is_read = 1 THEN 0 ELSE 1 END) AS unread_count,
+        SUM(CASE WHEN action = 'RFQ' THEN 1 ELSE 0 END) AS rfq,
+        SUM(CASE WHEN action = 'Lost' THEN 1 ELSE 0 END) AS lost,
+        SUM(CASE WHEN action = 'Ringing' THEN 1 ELSE 0 END) AS ringing,
+        SUM(CASE WHEN action = 'Call back' THEN 1 ELSE 0 END) AS call_back,
+        SUM(CASE WHEN action = 'Other' THEN 1 ELSE 0 END) AS other
+      FROM website_gac
+      WHERE LOWER(TRIM(city)) IN (${placeholders})
+        AND created_at >= ?
+        AND created_at < DATE_ADD(?, INTERVAL 1 DAY)
+      GROUP BY day
+      ORDER BY day ASC
+    `;
+
+    const [rows] = await pool.execute(query, [
+      ...allowedCities,
+      dates[0],
+      anchor,
+    ]);
+
+    rows.forEach((r) => {
+      const idx = dates.indexOf(r.day);
+      if (idx === -1) return;
+
+      series.total[idx] = Number(r.total);
+      series.read[idx] = Number(r.read_count);
+      series.unread[idx] = Number(r.unread_count);
+      series.RFQ[idx] = Number(r.rfq);
+      series.Lost[idx] = Number(r.lost);
+      series.Ringing[idx] = Number(r.ringing);
+      series["Call back"][idx] = Number(r.call_back);
+      series.Other[idx] = Number(r.other);
+    });
+
+    return { dates, series };
+  } catch (error) {
+    throw new Error(`getWebsiteGacStats failed: ${error.message}`);
+  }
+};
+
 // ================= HELPERS FOR TRIP BOOKING INSERT =================
 // trip_bookings columns (from SHOW COLUMNS):
 //   firstName varchar(100) NOT NULL, middleName varchar(100) NULL,

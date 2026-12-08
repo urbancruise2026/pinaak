@@ -12,9 +12,12 @@ import {
   WebsiteGacRecord,
   markWebsiteGacReadApi,
   markTripBookingReadApi,
-  updateWebsiteGacActionApi, // 🆕
-  GacAction, // 🆕
+  updateWebsiteGacActionApi,
+  GacAction,
+  GacFilters,
+  GacStats, // 🆕
 } from "./websiteApi";
+
 // ─────────────────────────────────────────────
 // STATE
 // ─────────────────────────────────────────────
@@ -24,6 +27,7 @@ interface WebsiteGacState {
   tripBookings: TripBookingRecord[];
 
   count: number;
+  stats: GacStats | null; // 🆕 day-wise stats (sparkline)
   tripBookingCount: number;
 
   loading: boolean;
@@ -48,6 +52,7 @@ const initialState: WebsiteGacState = {
   tripBookings: [],
 
   count: 0,
+  stats: null,
   tripBookingCount: 0,
 
   loading: false,
@@ -82,11 +87,12 @@ export const createWebsiteGacThunk = createAsyncThunk(
   },
 );
 
+// 🆕 Ab { city, date } filters leta hai
 export const getWebsiteGacThunk = createAsyncThunk(
   "websiteGac/getAll",
-  async (city: string | undefined, { rejectWithValue }) => {
+  async (filters: GacFilters | undefined, { rejectWithValue }) => {
     try {
-      return await getWebsiteGacApi(city);
+      return await getWebsiteGacApi(filters);
     } catch (error: any) {
       return rejectWithValue(error.message);
     }
@@ -141,7 +147,7 @@ export const markTripBookingReadThunk = createAsyncThunk(
   },
 );
 
-// 🆕 UPDATE WEBSITE GAC ACTION
+// UPDATE WEBSITE GAC ACTION
 export const updateWebsiteGacActionThunk = createAsyncThunk(
   "websiteGac/updateAction",
   async (
@@ -193,14 +199,16 @@ const websiteGacSlice = createSlice({
       })
 
       // ================= GET WEBSITE GAC =================
-      .addCase(getWebsiteGacThunk.pending, (state) => {
-        state.loading = true;
+      .addCase(getWebsiteGacThunk.pending, (state, action) => {
+        // silent refetch me skeleton/loading nahi dikhana
+        if (!action.meta.arg?.silent) state.loading = true;
         state.error = null;
       })
       .addCase(getWebsiteGacThunk.fulfilled, (state, action) => {
         state.loading = false;
         state.data = action.payload.data;
         state.count = action.payload.count;
+        state.stats = action.payload.stats;
       })
       .addCase(getWebsiteGacThunk.rejected, (state, action) => {
         state.loading = false;
@@ -255,6 +263,7 @@ const websiteGacSlice = createSlice({
 
         if (item) item.is_read = 1;
       })
+
       // ================= UPDATE WEBSITE GAC ACTION =================
       .addCase(updateWebsiteGacActionThunk.fulfilled, (state, action) => {
         const lead = state.data.find((item) => item.id === action.payload.id);
@@ -282,6 +291,9 @@ export default websiteGacSlice.reducer;
 // ─────────────────────────────────────────────
 
 export const selectGacList = (state: RootState) => state.websiteGac?.data ?? [];
+
+export const selectGacStats = (state: RootState) =>
+  state.websiteGac?.stats ?? null;
 
 export const selectTripBookings = (state: RootState) =>
   state.websiteGac?.tripBookings ?? [];

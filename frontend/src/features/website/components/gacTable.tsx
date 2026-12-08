@@ -1,14 +1,15 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { AppDispatch, RootState } from "@/store/store";
 import {
   getWebsiteGacThunk,
   markWebsiteGacReadThunk,
   updateWebsiteGacActionThunk,
+  selectGacStats,
 } from "../websiteSlice";
-import { GAC_ACTIONS, GacAction } from "../websiteApi";
+import { GAC_ACTIONS, GacAction, GacStatKey, GacStats } from "../websiteApi";
 import Pagination from "@/components/ui/pagination";
 
 interface WebsiteGacEntry {
@@ -20,24 +21,49 @@ interface WebsiteGacEntry {
   action: GacAction | null;
   created_at: string;
   is_read: number;
+  // customers table se (phone match) + leads table se (latest lead)
+  customer_id: number | null;
+  customer_name: string | null;
+  lead_id: number | null;
+  lead_status: string | null;
 }
 
+// Lead status badge colors (leads.status) — jo status list me nahi, wo grey
+const LEAD_STATUS_STYLES: Record<string, string> = {
+  rfq: "bg-blue-50 text-blue-700 border-blue-200",
+  confirmed: "bg-green-50 text-green-700 border-green-200",
+  booked: "bg-green-50 text-green-700 border-green-200",
+  completed: "bg-emerald-50 text-emerald-700 border-emerald-200",
+  lost: "bg-red-50 text-red-600 border-red-200",
+  cancelled: "bg-red-50 text-red-600 border-red-200",
+};
+const getLeadStatusStyle = (status: string) =>
+  LEAD_STATUS_STYLES[status.trim().toLowerCase()] ??
+  "bg-slate-50 text-slate-600 border-slate-200";
+
+// country_code me "+" pehle se ho to dobara na lage (++91 fix)
+const formatPhone = (code: string, phone: string) => {
+  const c = (code ?? "").toString().trim();
+  if (!c) return phone;
+  return `${c.startsWith("+") ? "" : "+"}${c} ${phone}`;
+};
+
 const selectGacList = (state: RootState): WebsiteGacEntry[] =>
-  state.websiteGac.data;
+  Array.isArray(state.websiteGac.data) ? state.websiteGac.data : [];
 const selectGacLoading = (state: RootState): boolean =>
   state.websiteGac.loading;
 const selectGacError = (state: RootState): string | null =>
   state.websiteGac.error;
 
-// City filter options — single source of truth for buttons + dropdown
-const CITY_OPTIONS = [
-  { label: "All", value: "all" },
-  { label: "Mumbai", value: "mumbai" },
-  { label: "Delhi", value: "delhi" },
-  { label: "Pune", value: "pune" },
-  { label: "Gurugram", value: "gurugram" },
-  { label: "All India", value: "india" },
-];
+// Stat card filter: "total" | "read" | "unread" | RFQ | Lost | ...
+type StatFilter = GacStatKey;
+
+// Aaj ki date "YYYY-MM-DD" format me (browser ke local time ke hisaab se)
+const getToday = () => {
+  const d = new Date();
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+};
 
 // Action dropdown colors (table me)
 const ACTION_STYLES: Record<GacAction, string> = {
@@ -163,7 +189,179 @@ const ACTION_CARDS: {
   },
 ];
 
-const COLUMN_COUNT = 8;
+// Cards ka final order (left → right)
+const CARD_ORDER: StatFilter[] = [
+  "total",
+  "read",
+  "RFQ",
+  "Lost",
+  "unread",
+  "Ringing",
+  "Call back",
+  "Other",
+];
+
+// MAIN_STATS + ACTION_CARDS ko ek hi list me merge karke order me lagaya
+const BASE_STAT_CARDS = CARD_ORDER.map((key) => {
+  const main = MAIN_STATS.find((s) => s.key === key);
+  if (main) {
+    return {
+      key,
+      label: main.label,
+      card: main.card,
+      iconWrap: main.iconWrap,
+      value: main.value,
+      labelClass: key === "unread" ? "text-red-700" : "text-slate-700",
+      icon: main.icon as React.ReactNode,
+      dark: false,
+    };
+  }
+  const a = ACTION_CARDS.find((x) => x.action === key)!;
+  return {
+    key,
+    label: a.action as string,
+    card: a.card,
+    iconWrap: a.iconWrap,
+    value: "text-slate-800",
+    labelClass: "text-slate-700",
+    icon: a.icon,
+    dark: false,
+  };
+});
+
+// Ye cards red background + white text me dikhenge
+const RED_CARDS: StatFilter[] = ["unread", "Ringing", "Call back"];
+
+const STAT_CARDS = BASE_STAT_CARDS.map((c) =>
+  RED_CARDS.includes(c.key)
+    ? {
+        ...c,
+        card: "from-red-500 to-red-600 border-red-600",
+        iconWrap: "bg-white/20 text-white",
+        value: "text-white",
+        labelClass: "text-white",
+        dark: true,
+      }
+    : c,
+);
+
+// ───────── Sparkline (smooth curve + gradient + dots) ─────────
+const Sparkline: React.FC<{ data: number[]; className?: string }> = ({
+  data,
+  className = "",
+}) => {
+  // har graph ka alag gradient id (hook early return se pehle hi call hona chahiye)
+  const rawId = React.useId();
+  const gradId = `spark-${rawId.replace(/[^a-zA-Z0-9_-]/g, "")}`;
+
+  if (data.length < 2) return null;
+
+  const w = 100;
+  const h = 40;
+  const padX = 4;
+  const padTop = 6;
+  const padBottom = 8;
+  const max = Math.max(...data);
+  const min = Math.min(...data);
+
+  const pts = data.map((v, i) => ({
+    x: padX + (i / (data.length - 1)) * (w - padX * 2),
+    y:
+      max === min
+        ? h - padBottom // sab barabar (jaise 0) ho to line neeche baseline pe
+        : padTop + (1 - (v - min) / (max - min)) * (h - padTop - padBottom),
+  }));
+
+  // Smooth S-curve: har do points ke beech horizontal control points,
+  // taaki 2 points (kal → aaj) me bhi seedhi line ki jagah curve bane
+  let line = `M ${pts[0].x},${pts[0].y}`;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p1 = pts[i];
+    const p2 = pts[i + 1];
+    const dx = (p2.x - p1.x) / 2;
+    line += ` C ${p1.x + dx},${p1.y} ${p2.x - dx},${p2.y} ${p2.x},${p2.y}`;
+  }
+
+  const last = pts[pts.length - 1];
+  const area = `${line} L ${last.x},${h} L ${pts[0].x},${h} Z`;
+
+  return (
+    <div className={`relative w-full h-12 ${className}`} aria-hidden="true">
+      <svg
+        viewBox={`0 0 ${w} ${h}`}
+        preserveAspectRatio="none"
+        className="absolute inset-0 w-full h-full overflow-visible"
+      >
+        <defs>
+          <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="currentColor" stopOpacity={0.35} />
+            <stop offset="100%" stopColor="currentColor" stopOpacity={0} />
+          </linearGradient>
+        </defs>
+        <path d={area} fill={`url(#${gradId})`} />
+        <path
+          d={line}
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={2}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          vectorEffect="non-scaling-stroke"
+        />
+      </svg>
+
+      {/* Dots: HTML me taaki stretch hoke oval na bane */}
+      {pts.map((p, i) => {
+        const isLast = i === pts.length - 1;
+        return (
+          <span
+            key={i}
+            className={`absolute rounded-full bg-current ring-2 ring-white -translate-x-1/2 -translate-y-1/2 ${
+              isLast ? "w-3 h-3 shadow" : "w-2 h-2"
+            }`}
+            style={{ left: `${p.x}%`, top: `${(p.y / h) * 100}%` }}
+          />
+        );
+      })}
+    </div>
+  );
+};
+
+// Har card ka apna graph color (image jaisa: blue, green, orange, red...)
+const GRAPH_COLORS: Partial<Record<StatFilter, string>> = {
+  total: "text-blue-600",
+  read: "text-green-500",
+  RFQ: "text-sky-500",
+  Lost: "text-red-500",
+  Other: "text-slate-500",
+};
+
+// Sirf kal vs aaj (2 points) — graph + percentage dono
+const getTrend = (stats: GacStats | null, key: StatFilter) => {
+  const full = stats?.series?.[key];
+  if (!full || full.length < 2) return null;
+
+  // sirf kal aur aaj
+  const series = full.slice(-2);
+
+  const cur = series[1];
+  const prev = series[0];
+  const pct = prev === 0 ? null : ((cur - prev) / prev) * 100;
+
+  let dir: "up" | "down" | "flat" = "flat";
+  if (cur > prev) dir = "up";
+  else if (cur < prev) dir = "down";
+
+  let text = "0%";
+  if (dir !== "flat") {
+    text =
+      pct === null ? "New" : `${Math.abs(pct).toFixed(1).replace(/\.0$/, "")}%`;
+  }
+
+  return { series, dir, text };
+};
+
+const COLUMN_COUNT = 10;
 
 const GACForm: React.FC = () => {
   const dispatch = useDispatch<AppDispatch>();
@@ -174,24 +372,52 @@ const GACForm: React.FC = () => {
 
   const [search, setSearch] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
-  // City filter state: "all" | "mumbai" | "delhi" | "pune" | "gurugram" | "india"
-  const [cityFilter, setCityFilter] = useState("all");
+  // Day-wise stats (sparkline + yesterday compare) — list ke saath hi aate hain
+  const stats = useSelector(selectGacStats);
+  // Date filter: "YYYY-MM-DD" | "all"  (default: aaj ki date)
+  const [dateFilter, setDateFilter] = useState<string>(getToday());
+  // Stat card filter (client-side)
+  const [statFilter, setStatFilter] = useState<StatFilter>("total");
   const rowsPerPage = 10;
 
-  // Jab bhi cityFilter change ho, backend se filtered data fetch karo
-  useEffect(() => {
-    dispatch(getWebsiteGacThunk(cityFilter));
-  }, [dispatch, cityFilter]);
+  // ✅ EK hi API: list + stats dono aate hain
+  // (city filter backend pe user ki assigned cities se hi lagta hai)
+  const fetchData = useCallback(
+    (silent = false) =>
+      dispatch(
+        getWebsiteGacThunk({
+          date: dateFilter,
+          // date="all" ho to stats aaj ke din se compare honge
+          statsDate: dateFilter === "all" ? getToday() : dateFilter,
+          silent,
+        }),
+      ),
+    [dispatch, dateFilter],
+  );
 
-  // Sirf text-search yaha hota hai, city filtering backend (DB query) me hoti hai
+  useEffect(() => {
+    fetchData();
+  }, [fetchData]);
+
+  // Stat card filter + text search (city/date backend me hota hai)
   const filtered = (list ?? []).filter((entry) => {
+    const matchStat =
+      statFilter === "total" ||
+      (statFilter === "read" && entry.is_read === 1) ||
+      (statFilter === "unread" && entry.is_read !== 1) ||
+      entry.action === statFilter;
+
+    if (!matchStat) return false;
+
     const q = search.toLowerCase();
     return (
       entry.name?.toLowerCase().includes(q) ||
       entry.phone?.toLowerCase().includes(q) ||
       entry.city?.toLowerCase().includes(q) ||
       entry.country_code?.toLowerCase().includes(q) ||
-      entry.action?.toLowerCase().includes(q)
+      entry.action?.toLowerCase().includes(q) ||
+      entry.customer_name?.toLowerCase().includes(q) ||
+      entry.lead_status?.toLowerCase().includes(q)
     );
   });
 
@@ -236,6 +462,7 @@ const GACForm: React.FC = () => {
   const handleRead = async (id: number) => {
     try {
       await dispatch(markWebsiteGacReadThunk(id)).unwrap();
+      fetchData(true); // stats bhi refresh (bina loading flicker ke)
     } catch (err) {
       console.error(err);
     }
@@ -244,23 +471,43 @@ const GACForm: React.FC = () => {
   const handleActionChange = async (id: number, action: GacAction) => {
     try {
       await dispatch(updateWebsiteGacActionThunk({ id, action })).unwrap();
+      fetchData(true); // stats bhi refresh (bina loading flicker ke)
     } catch (err) {
       console.error(err);
     }
   };
 
-  // Refresh karte waqt current city filter bhi bhejo
-  const handleRefresh = () => dispatch(getWebsiteGacThunk(cityFilter));
+  // Refresh: current date ka data + stats dono reload
+  const handleRefresh = () => {
+    fetchData();
+  };
 
   const handlePageChange = (page: number) => {
     setCurrentPage(page);
   };
 
-  // City filter change handler (buttons + dropdown dono ke liye common)
-  const handleCityFilterChange = (value: string) => {
-    setCityFilter(value);
+  // Stat card click
+  const handleStatClick = (key: StatFilter) => {
+    setStatFilter(key);
     setCurrentPage(1);
   };
+
+  // Date picker / Today button
+  const handleDateChange = (value: string) => {
+    setDateFilter(value || getToday());
+    setStatFilter("total");
+    setCurrentPage(1);
+  };
+
+  // All Dates button
+  const handleAllDates = () => {
+    setDateFilter("all");
+    setStatFilter("total");
+    setCurrentPage(1);
+  };
+
+  const isToday = dateFilter === getToday();
+  const compareLabel = isToday ? "vs yesterday" : "vs prev day";
 
   return (
     <div className="w-full space-y-5 bg-gradient-to-b from-blue-50/70 to-slate-50 p-4 rounded-2xl">
@@ -326,83 +573,88 @@ const GACForm: React.FC = () => {
         </div>
       </div>
 
-      {/* ───────── Stat cards ───────── */}
-      <div className="flex items-stretch gap-3 flex-wrap xl:flex-nowrap">
-        {/* Total / Read / Unread */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 flex-[3] min-w-0">
-          {MAIN_STATS.map((s) => (
-            <div
-              key={s.key}
-              className={`flex items-center gap-4 px-5 py-4 rounded-2xl border bg-gradient-to-br shadow-sm ${s.card}`}
-            >
-              <div
-                className={`w-11 h-11 rounded-full flex items-center justify-center shrink-0 ${s.iconWrap}`}
-              >
-                <svg
-                  className="w-6 h-6"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  stroke="currentColor"
-                  strokeWidth={2}
-                >
-                  {s.icon}
-                </svg>
-              </div>
-              <div>
-                <p
-                  className={`text-sm font-semibold ${
-                    s.key === "unread" ? "text-red-700" : "text-slate-700"
-                  }`}
-                >
-                  {s.label}
-                </p>
-                <p className={`text-2xl font-bold leading-tight ${s.value}`}>
-                  {mainValues[s.key]}
-                </p>
-              </div>
-            </div>
-          ))}
-        </div>
+      {/* ───────── Stat cards (clickable filters + trend) ───────── */}
+      {/* Order: Total, Read, RFQ, Lost, Unread, Ringing, Call back, Other */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-8 gap-3">
+        {STAT_CARDS.map((c) => {
+          // "All Dates" me kisi se compare nahi hota, isliye graph/percentage hide
+          const trend = dateFilter === "all" ? null : getTrend(stats, c.key);
+          // aaj > kal => green, aaj < kal => red, barabar => grey
+          const dirColor =
+            trend?.dir === "up"
+              ? "text-green-600"
+              : trend?.dir === "down"
+                ? "text-red-600"
+                : "text-slate-500";
+          // red background wale cards me graph white rahega
+          const graphColor = c.dark
+            ? "text-white"
+            : (GRAPH_COLORS[c.key] ?? dirColor);
+          const arrow =
+            trend?.dir === "up" ? "▲" : trend?.dir === "down" ? "▼" : "–";
 
-        {/* Divider */}
-        <div className="hidden xl:block w-px bg-slate-300 my-1" />
-
-        {/* Action counts */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 flex-[5] min-w-0">
-          {ACTION_CARDS.map((a) => (
-            <div
-              key={a.action}
-              className={`flex items-center gap-3 px-4 py-4 rounded-2xl border bg-gradient-to-br shadow-sm ${a.card}`}
+          return (
+            <button
+              type="button"
+              key={c.key}
+              onClick={() => handleStatClick(c.key)}
+              className={`text-left flex flex-col gap-2 px-4 py-4 rounded-2xl border bg-gradient-to-br shadow-sm transition hover:shadow-md cursor-pointer min-w-0 ${c.card} ${
+                statFilter === c.key ? "ring-2 ring-blue-500 ring-offset-1" : ""
+              }`}
             >
-              <div
-                className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${a.iconWrap}`}
-              >
-                <svg
-                  className="w-5 h-5"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  stroke="currentColor"
-                  strokeWidth={2}
+              <div className="flex items-center gap-3 min-w-0">
+                <div
+                  className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${c.iconWrap}`}
                 >
-                  {a.icon}
-                </svg>
+                  <svg
+                    className="w-5 h-5"
+                    fill="none"
+                    viewBox="0 0 24 24"
+                    stroke="currentColor"
+                    strokeWidth={2}
+                  >
+                    {c.icon}
+                  </svg>
+                </div>
+                <div className="min-w-0">
+                  <p
+                    className={`text-sm font-semibold truncate ${c.labelClass}`}
+                  >
+                    {c.label}
+                  </p>
+                  <p className={`text-2xl font-bold leading-tight ${c.value}`}>
+                    {mainValues[c.key] ?? actionCounts[c.key] ?? 0}
+                  </p>
+                </div>
               </div>
-              <div className="min-w-0">
-                <p className="text-sm font-semibold text-slate-700 truncate">
-                  {a.action}
-                </p>
-                <p className="text-2xl font-bold leading-tight text-slate-800">
-                  {actionCounts[a.action] ?? 0}
-                </p>
-              </div>
-            </div>
-          ))}
-        </div>
+
+              {trend && (
+                <>
+                  <Sparkline data={trend.series} className={graphColor} />
+                  <div className="flex items-center gap-1.5 text-xs whitespace-nowrap">
+                    <span
+                      className={`font-semibold ${dirColor} ${
+                        c.dark ? "bg-white px-1.5 py-0.5 rounded" : ""
+                      }`}
+                    >
+                      {arrow} {trend.text}
+                    </span>
+                    <span
+                      className={`truncate ${c.dark ? "text-white/70" : "text-slate-400"}`}
+                    >
+                      {compareLabel}
+                    </span>
+                  </div>
+                </>
+              )}
+            </button>
+          );
+        })}
       </div>
 
       {/* ───────── Main card ───────── */}
       <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
-        {/* Search + City Filter bar */}
+        {/* Search + City + Date filter bar */}
         <div className="p-4 border-b border-slate-200 flex items-center gap-3 flex-wrap">
           <div className="relative flex-1 min-w-[220px] max-w-sm">
             <svg
@@ -420,7 +672,7 @@ const GACForm: React.FC = () => {
             </svg>
             <input
               type="text"
-              placeholder="Search by name, phone, city or action..."
+              placeholder="Search by name, customer, phone, city or status..."
               value={search}
               onChange={(e) => {
                 setSearch(e.target.value);
@@ -430,35 +682,43 @@ const GACForm: React.FC = () => {
             />
           </div>
 
-          {/* City Filter Buttons */}
-          <div className="flex items-center gap-2 flex-wrap">
-            {CITY_OPTIONS.map((c) => (
-              <button
-                key={c.value}
-                onClick={() => handleCityFilterChange(c.value)}
-                className={`px-4 py-2 rounded-lg text-sm font-medium transition ${
-                  cityFilter === c.value
-                    ? "bg-blue-600 text-white shadow-sm"
-                    : "bg-slate-50 text-slate-600 hover:bg-slate-100"
-                }`}
-              >
-                {c.label}
-              </button>
-            ))}
-          </div>
+          {/* All India (city filter hata diya — sirf ye label) */}
+          <span className="px-4 py-2 rounded-lg text-sm font-medium bg-blue-600 text-white shadow-sm">
+            All India
+          </span>
 
-          {/* City Filter Dropdown */}
-          <select
-            value={cityFilter}
-            onChange={(e) => handleCityFilterChange(e.target.value)}
-            className="px-3 py-2.5 text-sm rounded-xl bg-white border border-slate-200 text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500/30"
-          >
-            {CITY_OPTIONS.map((c) => (
-              <option key={c.value} value={c.value}>
-                {c.label}
-              </option>
-            ))}
-          </select>
+          {/* Date filter: Today / date picker / All Dates */}
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => handleDateChange(getToday())}
+              className={`px-4 py-2 rounded-lg text-sm font-medium transition ${
+                isToday
+                  ? "bg-blue-600 text-white shadow-sm"
+                  : "bg-slate-50 text-slate-600 hover:bg-slate-100"
+              }`}
+            >
+              Today
+            </button>
+
+            <input
+              type="date"
+              value={dateFilter === "all" ? "" : dateFilter}
+              max={getToday()}
+              onChange={(e) => handleDateChange(e.target.value)}
+              className="px-3 py-2 text-sm rounded-xl bg-white border border-slate-200 text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500/30"
+            />
+
+            <button
+              onClick={handleAllDates}
+              className={`px-4 py-2 rounded-lg text-sm font-medium transition ${
+                dateFilter === "all"
+                  ? "bg-blue-600 text-white shadow-sm"
+                  : "bg-slate-50 text-slate-600 hover:bg-slate-100"
+              }`}
+            >
+              All Dates
+            </button>
+          </div>
 
           <span className="text-sm text-slate-500 hidden sm:block ml-auto">
             {filtered.length} result{filtered.length !== 1 ? "s" : ""}
@@ -492,6 +752,7 @@ const GACForm: React.FC = () => {
               <tr className="text-left text-slate-600 uppercase text-xs tracking-wide bg-blue-50/60 border-b border-slate-200">
                 <th className="px-6 py-3 font-semibold">No.</th>
                 <th className="px-6 py-3 font-semibold">Name</th>
+                <th className="px-6 py-3 font-semibold">Customer</th>
                 <th className="px-6 py-3 font-semibold">Phone</th>
                 <th className="px-6 py-3 font-semibold">City</th>
                 <th className="px-6 py-3 font-semibold">Date</th>
@@ -499,6 +760,7 @@ const GACForm: React.FC = () => {
                   Mark Read
                 </th>
                 <th className="px-6 py-3 font-semibold">Status</th>
+                <th className="px-6 py-3 font-semibold">Lead Status</th>
                 <th className="px-6 py-3 font-semibold">Action</th>
               </tr>
             </thead>
@@ -535,7 +797,7 @@ const GACForm: React.FC = () => {
                         No entries found
                       </p>
                       <p className="text-xs text-slate-400">
-                        Try adjusting your search
+                        Try changing the date, city or filter
                       </p>
                     </div>
                   </td>
@@ -554,8 +816,21 @@ const GACForm: React.FC = () => {
                       {item.name}
                     </td>
 
-                    <td className="px-6 py-3 text-slate-700">
-                      +{item.country_code} {item.phone}
+                    {/* customers table se naam (phone match) */}
+                    <td className="px-6 py-3">
+                      {item.customer_name ? (
+                        <span className="text-slate-800 font-medium">
+                          {item.customer_name}
+                        </span>
+                      ) : (
+                        <span className="text-xs text-slate-400">
+                          New customer
+                        </span>
+                      )}
+                    </td>
+
+                    <td className="px-6 py-3 text-slate-700 whitespace-nowrap">
+                      {formatPhone(item.country_code, item.phone)}
                     </td>
 
                     <td className="px-6 py-3 text-slate-700 font-medium">
@@ -589,6 +864,20 @@ const GACForm: React.FC = () => {
                           <span className="w-1.5 h-1.5 rounded-full bg-red-500" />
                           Unread
                         </span>
+                      )}
+                    </td>
+
+                    {/* leads table se latest lead ka status */}
+                    <td className="px-6 py-3">
+                      {item.lead_status ? (
+                        <span
+                          className={`inline-flex px-2.5 py-1 rounded-full border text-xs font-semibold whitespace-nowrap ${getLeadStatusStyle(item.lead_status)}`}
+                          title={item.lead_id ? `Lead #${item.lead_id}` : ""}
+                        >
+                          {item.lead_status}
+                        </span>
+                      ) : (
+                        <span className="text-xs text-slate-400">No lead</span>
                       )}
                     </td>
 
