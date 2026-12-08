@@ -21,7 +21,7 @@ import {
   Headphones,
   ArrowLeftRight,
   BookOpen,
-  Clock
+  Clock,
 } from "lucide-react";
 import Image from "next/image";
 import userAvatar from "@/assets/images/user-pic.png";
@@ -29,14 +29,6 @@ import pinaak from "@/assets/images/pinnak.png";
 import { AppDispatch, RootState } from "@/store/store";
 import { logoutEmployeeThunk } from "@/features/user/userSlice";
 import UserProfileDropdown from "./UserProfileDropdown";
-import {
-  setActiveMaster,
-  setActiveLeadView,
-  setActiveDashboardView,
-  setActiveWebsiteView,
-  showReport,
-  setActiveSection,
-} from "@/store/navigationSlice";
 import { getShiftAccess } from "@/features/shift/shiftAccess";
 import { useRouter, usePathname } from "next/navigation";
 import { toast } from "react-toastify";
@@ -55,7 +47,6 @@ type MenuSection = {
   allowedRoles?: string[];
 };
 
-
 const normalizeRole = (role: unknown): string => {
   const value = String(role ?? "")
     .toLowerCase()
@@ -66,24 +57,16 @@ const normalizeRole = (role: unknown): string => {
   const roleMap: Record<string, string> = {
     "super admin": "superadmin",
     superadmin: "superadmin",
-
     "city manager": "city manager",
-
     "team leader": "team leader",
-
     "team leader sales": "team leader-sales",
-
     "pre sales executive": "pre-sales executive",
     "pre-sales executive": "pre-sales executive",
-
     "seo executive": "seo executive",
     "seo tl": "seo tl",
-
     "travel advisor": "travel advisor",
-
     manager: "manager",
     admin: "admin",
-
     sales: "sales",
     bdm: "bdm",
     presales: "presales",
@@ -334,7 +317,6 @@ const DASHBOARD_ITEMS: Record<string, MenuItem[]> = {
   ],
 };
 
-
 const getMenuIcon = (menuKey: string) => {
   if (menuKey.includes("customer")) {
     return <Users size={16} />;
@@ -405,6 +387,11 @@ const DASHBOARD_ROUTES: Record<string, string> = {
   "telesales-dashboard": "/dashboard/telesales",
 };
 
+const WEBSITE_ITEMS = [
+  { key: "gac", label: "GAC Table" },
+  { key: "gaq", label: "GAQ Table" },
+];
+
 /* ------------------------------------------------------------------ */
 /* Design tokens + small UI building blocks                            */
 /* ------------------------------------------------------------------ */
@@ -437,7 +424,8 @@ const TONES: Record<
   orange: {
     idle: "bg-orange-100 text-orange-800 ring-orange-200 hover:bg-orange-200 hover:ring-orange-300",
     open: "bg-orange-200 text-orange-900 ring-orange-300",
-    active: "bg-gradient-to-r from-orange-500 to-amber-500 text-white ring-orange-600 shadow-md shadow-orange-500/30",
+    active:
+      "bg-gradient-to-r from-orange-500 to-amber-500 text-white ring-orange-600 shadow-md shadow-orange-500/30",
     icon: "text-orange-600",
     panel: "border-orange-200 border-t-orange-500 bg-orange-50",
     title: "text-orange-600",
@@ -448,7 +436,8 @@ const TONES: Record<
   blue: {
     idle: "bg-blue-100 text-blue-800 ring-blue-200 hover:bg-blue-200 hover:ring-blue-300",
     open: "bg-blue-200 text-blue-900 ring-blue-300",
-    active: "bg-gradient-to-r from-blue-500 to-sky-500 text-white ring-blue-600 shadow-md shadow-blue-500/30",
+    active:
+      "bg-gradient-to-r from-blue-500 to-sky-500 text-white ring-blue-600 shadow-md shadow-blue-500/30",
     icon: "text-blue-600",
     panel: "border-blue-200 border-t-blue-500 bg-blue-50",
     title: "text-blue-600",
@@ -459,7 +448,8 @@ const TONES: Record<
   violet: {
     idle: "bg-violet-100 text-violet-800 ring-violet-200 hover:bg-violet-200 hover:ring-violet-300",
     open: "bg-violet-200 text-violet-900 ring-violet-300",
-    active: "bg-gradient-to-r from-violet-500 to-purple-500 text-white ring-violet-600 shadow-md shadow-violet-500/30",
+    active:
+      "bg-gradient-to-r from-violet-500 to-purple-500 text-white ring-violet-600 shadow-md shadow-violet-500/30",
     icon: "text-violet-600",
     panel: "border-violet-200 border-t-violet-500 bg-violet-50",
     title: "text-violet-600",
@@ -470,7 +460,8 @@ const TONES: Record<
   emerald: {
     idle: "bg-emerald-100 text-emerald-800 ring-emerald-200 hover:bg-emerald-200 hover:ring-emerald-300",
     open: "bg-emerald-200 text-emerald-900 ring-emerald-300",
-    active: "bg-gradient-to-r from-emerald-500 to-green-500 text-white ring-emerald-600 shadow-md shadow-emerald-500/30",
+    active:
+      "bg-gradient-to-r from-emerald-500 to-green-500 text-white ring-emerald-600 shadow-md shadow-emerald-500/30",
     icon: "text-emerald-600",
     panel: "border-emerald-200 border-t-emerald-500 bg-emerald-50",
     title: "text-emerald-600",
@@ -481,7 +472,8 @@ const TONES: Record<
   rose: {
     idle: "bg-rose-100 text-rose-800 ring-rose-200 hover:bg-rose-200 hover:ring-rose-300",
     open: "bg-rose-200 text-rose-900 ring-rose-300",
-    active: "bg-gradient-to-r from-rose-500 to-pink-500 text-white ring-rose-600 shadow-md shadow-rose-500/30",
+    active:
+      "bg-gradient-to-r from-rose-500 to-pink-500 text-white ring-rose-600 shadow-md shadow-rose-500/30",
     icon: "text-rose-600",
     panel: "border-rose-200 border-t-rose-500 bg-rose-50",
     title: "text-rose-600",
@@ -492,7 +484,8 @@ const TONES: Record<
   teal: {
     idle: "bg-teal-100 text-teal-800 ring-teal-200 hover:bg-teal-200 hover:ring-teal-300",
     open: "bg-teal-200 text-teal-900 ring-teal-300",
-    active: "bg-gradient-to-r from-teal-500 to-cyan-500 text-white ring-teal-600 shadow-md shadow-teal-500/30",
+    active:
+      "bg-gradient-to-r from-teal-500 to-cyan-500 text-white ring-teal-600 shadow-md shadow-teal-500/30",
     icon: "text-teal-600",
     panel: "border-teal-200 border-t-teal-500 bg-teal-50",
     title: "text-teal-600",
@@ -503,7 +496,8 @@ const TONES: Record<
   indigo: {
     idle: "bg-indigo-100 text-indigo-800 ring-indigo-200 hover:bg-indigo-200 hover:ring-indigo-300",
     open: "bg-indigo-200 text-indigo-900 ring-indigo-300",
-    active: "bg-gradient-to-r from-indigo-500 to-blue-500 text-white ring-indigo-600 shadow-md shadow-indigo-500/30",
+    active:
+      "bg-gradient-to-r from-indigo-500 to-blue-500 text-white ring-indigo-600 shadow-md shadow-indigo-500/30",
     icon: "text-indigo-600",
     panel: "border-indigo-200 border-t-indigo-500 bg-indigo-50",
     title: "text-indigo-600",
@@ -514,7 +508,8 @@ const TONES: Record<
   sky: {
     idle: "bg-sky-100 text-sky-800 ring-sky-200 hover:bg-sky-200 hover:ring-sky-300",
     open: "bg-sky-200 text-sky-900 ring-sky-300",
-    active: "bg-gradient-to-r from-sky-500 to-cyan-500 text-white ring-sky-600 shadow-md shadow-sky-500/30",
+    active:
+      "bg-gradient-to-r from-sky-500 to-cyan-500 text-white ring-sky-600 shadow-md shadow-sky-500/30",
     icon: "text-sky-600",
     panel: "border-sky-200 border-t-sky-500 bg-sky-50",
     title: "text-sky-600",
@@ -652,7 +647,10 @@ function DropdownItem({
       >
         <span>{children}</span>
         {active && (
-          <Check size={16} className={`check-pop shrink-0 ${TONES[tone].check}`} />
+          <Check
+            size={16}
+            className={`check-pop shrink-0 ${TONES[tone].check}`}
+          />
         )}
       </button>
     </li>
@@ -762,9 +760,13 @@ export function Navbar() {
   const isOnTelesalesLanding =
     pathname === "/dashboard/telesales" && (isTravelAdvisor || isTelesales);
 
+  // Website pages (GAC / GAQ tables) now live inside the Leads menu
+  const isWebsiteRoute = is("/dashboard/website");
+
   const showLeadsMenu =
     is("/dashboard/leads") ||
     is("/dashboard/reports") ||
+    isWebsiteRoute ||
     pathname === "/dashboard/dsr-form" ||
     isOnTelesalesLanding;
 
@@ -777,8 +779,6 @@ export function Navbar() {
       is("/dashboard/telesales")) &&
     !isTravelAdvisor &&
     !isTelesales;
-
-  const showWebsiteMenu = is("/dashboard/website");
 
   const leadsAllowedRoles = [
     "superadmin",
@@ -796,6 +796,23 @@ export function Navbar() {
   const canSeeLeadsMenu = leadsAllowedRoles.includes(normalizedRole);
   const shouldShowLeadManagerDropdown =
     isSuperAdmin || isManager || isCityManager || isTeamLeaderSales;
+
+  // Who can see the Website dropdown (GAC Table / GAQ Table).
+  // To show it to everyone who sees the Leads menu, use: canSeeLeadsMenu
+  const canSeeWebsite =
+    isSuperAdmin ||
+    isManager ||
+    isCityManager ||
+    isTeamLeader ||
+    isTeamLeaderSales ||
+    isSeoExecutiveDigitalMarketing ||
+    isSeoTlDigitalMarketing;
+
+  const activeWebsiteKey =
+    WEBSITE_ITEMS.find(({ key }) => pathname.endsWith("/" + key))?.key ?? "";
+  const activeWebsiteItem = WEBSITE_ITEMS.find(
+    ({ key }) => key === activeWebsiteKey,
+  );
 
   // Other Enquiry: same roles as the "New Lead" button can submit
   const canSubmitOtherEnquiry =
@@ -1010,6 +1027,10 @@ export function Navbar() {
 
   const isRulesActive = is("/dashboard/rules");
   const isShiftActive = is("/dashboard/shift");
+  // SHIFT button only appears inside the Leads or IVR modules
+  const isLeadsModule = is("/dashboard/leads");
+  const isIvrModule = is("/dashboard/ivr-report");
+  const showShiftButton = canSeeShift && (isLeadsModule || isIvrModule);
 
   return (
     <nav
@@ -1271,10 +1292,39 @@ export function Navbar() {
                           pathname === `/dashboard/reports/${REPORT_SLUGS[key]}`
                         }
                         onClick={() => {
-                          router.push(`/dashboard/reports/${REPORT_SLUGS[key]}`);
+                          router.push(
+                            `/dashboard/reports/${REPORT_SLUGS[key]}`,
+                          );
                           close();
                         }}
                         tone="teal"
+                      >
+                        {label}
+                      </DropdownItem>
+                    ))}
+                  </Dropdown>
+                )}
+
+                {/* Website (right next to Tracking) */}
+                {canSeeWebsite && (
+                  <Dropdown
+                    open={openMenu === "website-menu"}
+                    onToggle={() => toggle("website-menu")}
+                    active={isWebsiteRoute}
+                    icon={<Monitor size={17} />}
+                    label={
+                      activeWebsiteItem ? activeWebsiteItem.label : "Website"
+                    }
+                    panelTitle="Website"
+                    tone="sky"
+                  >
+                    {WEBSITE_ITEMS.map(({ key, label }, index) => (
+                      <DropdownItem
+                        key={key}
+                        index={index}
+                        active={activeWebsiteKey === key}
+                        onClick={() => handleWebsiteSelect(key)}
+                        tone="sky"
                       >
                         {label}
                       </DropdownItem>
@@ -1307,33 +1357,6 @@ export function Navbar() {
                 ))}
               </Dropdown>
             )}
-
-            {/* Website */}
-            {showWebsiteMenu && (
-              <Dropdown
-                open={openMenu === "website-menu"}
-                onToggle={() => toggle("website-menu")}
-                active={is("/dashboard/website")}
-                icon={<Monitor size={17} />}
-                label="Website"
-                panelTitle="Website"
-                tone="sky"
-              >
-                {[
-                  { key: "gac", label: "GAC Table" },
-                  { key: "gaq", label: "GAQ Table" },
-                ].map(({ key, label }) => (
-                  <DropdownItem
-                    key={key}
-                    active={pathname.endsWith("/" + key)}
-                    onClick={() => handleWebsiteSelect(key)}
-                    tone="sky"
-                  >
-                    {label}
-                  </DropdownItem>
-                ))}
-              </Dropdown>
-            )}
           </div>
 
           {/* Right: notifications, rules, profile */}
@@ -1360,7 +1383,7 @@ export function Navbar() {
               </button>
             )}
 
-            {canSeeShift && (
+            {showShiftButton && (
               <button
                 type="button"
                 onClick={() => {

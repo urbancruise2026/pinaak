@@ -1,0 +1,13 @@
+export { default as CustomerInfoSection } from "./CustomerInfoSection";
+export { default as TripInfoSection } from "./TripInfoSection";
+export { default as PickupDetailsSection } from "./PickupDetailsSection";
+export { default as VehicleDetailsSection } from "./VehicleDetailsSection";
+export { default as CustomerQuoteSection } from "./CustomerQuoteSection";
+export { default as CustomerPaymentSection } from "./CustomerPaymentSection";
+export { default as VendorFinancialSection } from "./VendorFinancialSection";
+export { default as VendorPaymentSection } from "./VendorPaymentSection";
+export { default as TaMarginSection } from "./TaMarginSection";
+export { default as UcMarginSection } from "./UcMarginSection";
+export { default as RemarksSection } from "./RemarksSection";
+export { default as AccountRemarksSection } from "./AccountRemarksSection";
+export { default as FeedbackSection } from "./FeedbackSection";

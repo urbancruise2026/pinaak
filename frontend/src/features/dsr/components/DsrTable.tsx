@@ -1,16 +1,18 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
-import { DSR_TABLE_BANNER, BannerColumn, GROUP_COLORS } from "./DsrTableHeader";
+import React, { useState, useEffect } from "react";
 import { DsrRecord } from "@/types/types";
 import { useDispatch, useSelector } from "react-redux";
 import { AppDispatch, RootState } from "@/store/store";
 import { fetchAllDsr } from "@/features/dsr/dsrSlice";
 import Pagination from "@/components/ui/pagination";
 import ViewDsrModal from "./viewDsrModel";
-import { MoreVertical, ReceiptText, Share2, Printer } from "lucide-react";
-
+import DsrForm from "./DsrForm";
 import {
+  MoreVertical,
+  ReceiptText,
+  Share2,
+  Printer,
   Eye,
   Edit,
   Trash2,
@@ -19,8 +21,657 @@ import {
   RefreshCw,
   ArrowLeft,
 } from "lucide-react";
-import DsrForm from "./DsrForm";
 
+// ─── Helpers ────────────────────────────────────────────────────────────────
+const toNumber = (v: any) => {
+  const n = parseFloat(v);
+  return isNaN(n) ? 0 : n;
+};
+
+const formatCurrency = (v: any) => {
+  const n = toNumber(v);
+  if (!n) return "₹0";
+  return new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+  }).format(n);
+};
+
+const formatDate = (v: any) => {
+  if (!v) return "—";
+  const d = new Date(v);
+  return isNaN(d.getTime())
+    ? "—"
+    : d.toLocaleDateString("en-IN", {
+        day: "2-digit",
+        month: "2-digit",
+        year: "numeric",
+      });
+};
+
+// customer_amount / vendor_amount array ho ya JSON string, dono chalega
+const parseList = (v: any): any[] => {
+  if (!v) return [];
+  if (Array.isArray(v)) return v;
+  try {
+    const p = JSON.parse(v);
+    return Array.isArray(p) ? p : [];
+  } catch {
+    return [];
+  }
+};
+
+// ─── Column config (payload ke keys) ────────────────────────────────────────
+type ColType = "text" | "currency" | "date" | "actions";
+
+type Column = {
+  key: string;
+  label: string;
+  group: GroupName;
+  type?: ColType;
+  width?: string;
+  sortable?: boolean; // sirf wahi jo backend SORT_MAP me hain
+};
+
+type GroupName =
+  | "Basic Info"
+  | "Vehicle"
+  | "Customer Quote"
+  | "Vendor Billing"
+  | "TA"
+  | "UC"
+  | "Customer Payment"
+  | "Vendor Payment"
+  | "Remarks"
+  | "Feedback"
+  | "Actions";
+
+// Colors hex me hain (inline style) taaki Tailwind config / purge pe depend na kare
+const GROUP_COLORS: Record<GroupName, { dark: string; light: string }> = {
+  "Basic Info": { dark: "#64748B", light: "#F1F5F9" },
+  Vehicle: { dark: "#6366F1", light: "#EEF2FF" },
+  "Customer Quote": { dark: "#EA8A45", light: "#FFF4E8" },
+  "Vendor Billing": { dark: "#4F83CC", light: "#EFF6FF" },
+  TA: { dark: "#269E91", light: "#E9F8F5" },
+  UC: { dark: "#9670C9", light: "#F5F0FC" },
+  "Customer Payment": { dark: "#C99535", light: "#FFF8E8" },
+  "Vendor Payment": { dark: "#3995B8", light: "#EDF8FC" },
+  Remarks: { dark: "#D66B83", light: "#FFF1F4" },
+  Feedback: { dark: "#48A17A", light: "#EDF8F1" },
+  Actions: { dark: "#596579", light: "#F1F3F6" },
+};
+
+const COLUMNS: Column[] = [
+  // Basic
+  {
+    key: "dsrDate",
+    label: "DSR Date",
+    group: "Basic Info",
+    type: "date",
+    width: "min-w-[100px]",
+    sortable: true,
+  },
+  {
+    key: "bookingId",
+    label: "Booking ID",
+    group: "Basic Info",
+    width: "min-w-[110px]",
+    sortable: true,
+  },
+  {
+    key: "fullName",
+    label: "Full Name",
+    group: "Basic Info",
+    width: "min-w-[160px]",
+    sortable: true,
+  },
+  {
+    key: "companyName",
+    label: "Company",
+    group: "Basic Info",
+    width: "min-w-[140px]",
+    sortable: true,
+  },
+  {
+    key: "tripStartDate",
+    label: "Trip Start",
+    group: "Basic Info",
+    type: "date",
+    width: "min-w-[100px]",
+    sortable: true,
+  },
+  {
+    key: "tripEndDate",
+    label: "Trip End",
+    group: "Basic Info",
+    type: "date",
+    width: "min-w-[100px]",
+    sortable: true,
+  },
+  {
+    key: "tripDays",
+    label: "Days",
+    group: "Basic Info",
+    width: "min-w-[60px]",
+  },
+  {
+    key: "pickupPoint",
+    label: "Pickup Point",
+    group: "Basic Info",
+    width: "min-w-[140px]",
+  },
+  {
+    key: "itineraryPoint",
+    label: "Itinerary",
+    group: "Basic Info",
+    width: "min-w-[140px]",
+  },
+  {
+    key: "dropPoint",
+    label: "Drop Point",
+    group: "Basic Info",
+    width: "min-w-[140px]",
+  },
+  {
+    key: "pickupPax",
+    label: "Pax",
+    group: "Basic Info",
+    width: "min-w-[60px]",
+  },
+  {
+    key: "quoteOccasion",
+    label: "Occasion",
+    group: "Basic Info",
+    width: "min-w-[120px]",
+  },
+
+  // Vehicle
+  {
+    key: "dsrVehicles",
+    label: "Vehicle",
+    group: "Vehicle",
+    width: "min-w-[110px]",
+  },
+  {
+    key: "dsrCategory",
+    label: "Category",
+    group: "Vehicle",
+    width: "min-w-[100px]",
+  },
+  {
+    key: "vehNo",
+    label: "Veh No",
+    group: "Vehicle",
+    width: "min-w-[120px]",
+    sortable: true,
+  },
+  {
+    key: "vehicleDriver",
+    label: "Driver",
+    group: "Vehicle",
+    width: "min-w-[120px]",
+  },
+  {
+    key: "vehicleVendorName",
+    label: "Vendor Name",
+    group: "Vehicle",
+    width: "min-w-[120px]",
+  },
+
+  // Customer quote
+  {
+    key: "quoteCustomerRate",
+    label: "Rate",
+    group: "Customer Quote",
+    type: "currency",
+    width: "min-w-[90px]",
+  },
+  {
+    key: "quoteCustomerToll",
+    label: "Toll",
+    group: "Customer Quote",
+    type: "currency",
+    width: "min-w-[90px]",
+  },
+  {
+    key: "quoteParkTax",
+    label: "Park Tax",
+    group: "Customer Quote",
+    type: "currency",
+    width: "min-w-[90px]",
+  },
+  {
+    key: "quoteGstAmt",
+    label: "GST",
+    group: "Customer Quote",
+    type: "currency",
+    width: "min-w-[90px]",
+  },
+  {
+    key: "quoteTotal",
+    label: "Total",
+    group: "Customer Quote",
+    type: "currency",
+    width: "min-w-[100px]",
+  },
+  {
+    key: "quoteTds",
+    label: "TDS",
+    group: "Customer Quote",
+    type: "currency",
+    width: "min-w-[90px]",
+  },
+  {
+    key: "quoteRemainingAmount",
+    label: "Remaining",
+    group: "Customer Quote",
+    type: "currency",
+    width: "min-w-[100px]",
+  },
+
+  // Vendor billing
+  {
+    key: "vendorRate",
+    label: "Vendor Rate",
+    group: "Vendor Billing",
+    type: "currency",
+    width: "min-w-[100px]",
+  },
+  {
+    key: "vendorGstAmt",
+    label: "GST",
+    group: "Vendor Billing",
+    type: "currency",
+    width: "min-w-[90px]",
+  },
+  {
+    key: "vendorToll",
+    label: "Toll",
+    group: "Vendor Billing",
+    type: "currency",
+    width: "min-w-[90px]",
+  },
+  {
+    key: "vendorParkTax",
+    label: "Park Tax",
+    group: "Vendor Billing",
+    type: "currency",
+    width: "min-w-[90px]",
+  },
+  {
+    key: "customerToVendor",
+    label: "Cust → Vendor",
+    group: "Vendor Billing",
+    type: "currency",
+    width: "min-w-[110px]",
+  },
+  {
+    key: "vendorOutstanding",
+    label: "Outstanding",
+    group: "Vendor Billing",
+    type: "currency",
+    width: "min-w-[100px]",
+  },
+  {
+    key: "vendorPaymentAmount",
+    label: "Payment",
+    group: "Vendor Billing",
+    type: "currency",
+    width: "min-w-[100px]",
+  },
+  {
+    key: "vendorBalanceAmount",
+    label: "Balance",
+    group: "Vendor Billing",
+    type: "currency",
+    width: "min-w-[100px]",
+  },
+
+  // TA
+  {
+    key: "taPaymentStatus",
+    label: "Status",
+    group: "TA",
+    width: "min-w-[90px]",
+  },
+  {
+    key: "taRate",
+    label: "Rate",
+    group: "TA",
+    type: "currency",
+    width: "min-w-[90px]",
+  },
+  {
+    key: "taPay",
+    label: "Pay",
+    group: "TA",
+    type: "currency",
+    width: "min-w-[90px]",
+  },
+  {
+    key: "taBalanceAmount",
+    label: "Balance",
+    group: "TA",
+    type: "currency",
+    width: "min-w-[100px]",
+  },
+
+  // UC
+  {
+    key: "ucPaymentStatus",
+    label: "Status",
+    group: "UC",
+    width: "min-w-[90px]",
+  },
+  {
+    key: "ucFinalBalance",
+    label: "Final Balance",
+    group: "UC",
+    type: "currency",
+    width: "min-w-[110px]",
+  },
+  {
+    key: "ucBeforeAmount",
+    label: "Before Amt",
+    group: "UC",
+    type: "currency",
+    width: "min-w-[100px]",
+  },
+  {
+    key: "ucFinalAmount",
+    label: "Final Amt",
+    group: "UC",
+    type: "currency",
+    width: "min-w-[100px]",
+  },
+  {
+    key: "ucGst",
+    label: "GST",
+    group: "UC",
+    type: "currency",
+    width: "min-w-[90px]",
+  },
+
+  // Customer payment (pehli entry; poori list Total pe hover karne se dikhegi)
+  {
+    key: "customerPaymentDate",
+    label: "Received Date",
+    group: "Customer Payment",
+    type: "date",
+    width: "min-w-[110px]",
+  },
+  {
+    key: "customerUcBankName",
+    label: "UC Bank",
+    group: "Customer Payment",
+    width: "min-w-[110px]",
+  },
+  {
+    key: "customerBankName",
+    label: "Customer Bank",
+    group: "Customer Payment",
+    width: "min-w-[120px]",
+  },
+  {
+    key: "customerTransactionId",
+    label: "Txn ID",
+    group: "Customer Payment",
+    width: "min-w-[120px]",
+  },
+  {
+    key: "customerBookingAmount",
+    label: "Booking Amt",
+    group: "Customer Payment",
+    type: "currency",
+    width: "min-w-[100px]",
+  },
+  {
+    key: "customerOtherAmount",
+    label: "Other Amt",
+    group: "Customer Payment",
+    type: "currency",
+    width: "min-w-[90px]",
+  },
+  {
+    key: "customerPaymentRemarks",
+    label: "Remarks",
+    group: "Customer Payment",
+    width: "min-w-[130px]",
+  },
+  {
+    key: "customerEnteredBy",
+    label: "Entered By",
+    group: "Customer Payment",
+    width: "min-w-[100px]",
+  },
+
+  // Vendor payment
+  {
+    key: "vendorPaymentDate",
+    label: "Paid Date",
+    group: "Vendor Payment",
+    type: "date",
+    width: "min-w-[110px]",
+  },
+  {
+    key: "vendorUcBankName",
+    label: "UC Bank",
+    group: "Vendor Payment",
+    width: "min-w-[110px]",
+  },
+  {
+    key: "vendorBankName",
+    label: "Vendor Bank",
+    group: "Vendor Payment",
+    width: "min-w-[120px]",
+  },
+  {
+    key: "vendorTransactionId",
+    label: "Txn ID",
+    group: "Vendor Payment",
+    width: "min-w-[120px]",
+  },
+  {
+    key: "vendorBookingAmount",
+    label: "Booking Amt",
+    group: "Vendor Payment",
+    type: "currency",
+    width: "min-w-[100px]",
+  },
+  {
+    key: "vendorOtherAmount",
+    label: "Other Amt",
+    group: "Vendor Payment",
+    type: "currency",
+    width: "min-w-[90px]",
+  },
+  {
+    key: "vendorPaymentRemarks",
+    label: "Remarks",
+    group: "Vendor Payment",
+    width: "min-w-[130px]",
+  },
+  {
+    key: "vendorEnteredBy",
+    label: "Entered By",
+    group: "Vendor Payment",
+    width: "min-w-[100px]",
+  },
+
+  // Remarks
+  { key: "remarksTS", label: "TS", group: "Remarks", width: "min-w-[130px]" },
+  { key: "remarksMIS", label: "MIS", group: "Remarks", width: "min-w-[130px]" },
+  {
+    key: "remarksByAccounts",
+    label: "Accounts",
+    group: "Remarks",
+    width: "min-w-[130px]",
+  },
+  {
+    key: "refundCancelShare",
+    label: "Refund/Cancel",
+    group: "Remarks",
+    width: "min-w-[130px]",
+  },
+
+  // Feedback
+  {
+    key: "feedbackByOfcs",
+    label: "By OFCS",
+    group: "Feedback",
+    width: "min-w-[130px]",
+  },
+  {
+    key: "feedbackByCustomer",
+    label: "By Customer",
+    group: "Feedback",
+    width: "min-w-[130px]",
+  },
+  {
+    key: "googleRating",
+    label: "Google ★",
+    group: "Feedback",
+    width: "min-w-[80px]",
+  },
+  {
+    key: "mobileAppRating",
+    label: "App ★",
+    group: "Feedback",
+    width: "min-w-[80px]",
+  },
+
+  // Actions
+  {
+    key: "actions",
+    label: "Actions",
+    group: "Actions",
+    type: "actions",
+    width: "min-w-[150px]",
+  },
+];
+
+// Top banner groups (consecutive columns same group)
+const BANNER_GROUPS = COLUMNS.reduce<{ label: GroupName; colSpan: number }[]>(
+  (acc, col) => {
+    const last = acc[acc.length - 1];
+    if (last && last.label === col.group) last.colSpan += 1;
+    else acc.push({ label: col.group, colSpan: 1 });
+    return acc;
+  },
+  [],
+);
+
+// ─── Payment tooltip (customer / vendor) ────────────────────────────────────
+function PaymentTooltip({
+  records,
+  type,
+}: {
+  records: any[];
+  type: "customer" | "vendor";
+}) {
+  const p = type;
+  const isCustomer = type === "customer";
+  const gradient = isCustomer
+    ? "from-orange-500 to-orange-600"
+    : "from-blue-500 to-blue-600";
+  const accent = isCustomer ? "text-orange-600" : "text-blue-600";
+
+  const booking = (r: any) => toNumber(r[`${p}BookingAmount`]);
+  const other = (r: any) => toNumber(r[`${p}OtherAmount`]);
+
+  const totalBooking = records.reduce((s, r) => s + booking(r), 0);
+  const totalOther = records.reduce((s, r) => s + other(r), 0);
+
+  const th =
+    "px-3 py-2.5 text-left font-semibold text-gray-700 border-r border-gray-200 whitespace-nowrap";
+  const td =
+    "px-3 py-2.5 text-gray-900 border-r border-gray-200 whitespace-nowrap";
+
+  return (
+    <div className="absolute left-1/2 -translate-x-1/2 top-full mt-2 z-50 hidden group-hover:block bg-white border border-gray-300 rounded-lg shadow-2xl w-auto">
+      <div
+        className={`p-2.5 bg-gradient-to-r ${gradient} text-white text-xs font-semibold rounded-t-lg`}
+      >
+        {isCustomer ? "Customer" : "Vendor"} Payment Details ({records.length}{" "}
+        Records)
+      </div>
+
+      <div className="overflow-x-auto max-h-[400px] overflow-y-auto">
+        <table className="w-auto text-xs border-collapse table-auto">
+          <thead className="bg-gray-100 sticky top-0">
+            <tr className="border-b-2 border-gray-300">
+              <th className={th}>S.No</th>
+              <th className={th}>Booking Amt</th>
+              <th className={th}>Other Amt</th>
+              <th className={th}>Total</th>
+              <th className={th}>Date</th>
+              <th className={th}>Transaction ID</th>
+              <th className={th}>UC Bank</th>
+              <th className={th}>Bank</th>
+              <th className={th}>Remarks</th>
+              <th className="px-3 py-2.5 text-left font-semibold text-gray-700 whitespace-nowrap">
+                Entered By
+              </th>
+            </tr>
+          </thead>
+
+          <tbody>
+            {records.map((r, i) => (
+              <tr key={i} className="border-b border-gray-200 hover:bg-gray-50">
+                <td className={`${td} text-center bg-gray-50 font-medium`}>
+                  {i + 1}
+                </td>
+                <td className={`${td} font-medium`}>
+                  {formatCurrency(booking(r))}
+                </td>
+                <td className={`${td} font-medium`}>
+                  {formatCurrency(other(r))}
+                </td>
+                <td className={`${td} font-bold ${accent}`}>
+                  {formatCurrency(booking(r) + other(r))}
+                </td>
+                <td className={td}>{formatDate(r[`${p}PaymentDate`])}</td>
+                <td className={`${td} font-mono`}>
+                  {r[`${p}TransactionId`] || "—"}
+                </td>
+                <td className={td}>{r[`${p}UcBankName`] || "—"}</td>
+                <td className={td}>{r[`${p}BankName`] || "—"}</td>
+                <td className={`${td} max-w-[250px] truncate`}>
+                  {r[`${p}PaymentRemarks`] || "—"}
+                </td>
+                <td className="px-3 py-2.5 text-gray-900 whitespace-nowrap">
+                  {r[`${p}EnteredBy`] || "—"}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+
+          <tfoot className="bg-gray-50 sticky bottom-0">
+            <tr className="border-t-2 border-gray-300">
+              <td className={`${td} font-bold`}>Total</td>
+              <td className={`${td} font-bold`}>
+                {formatCurrency(totalBooking)}
+              </td>
+              <td className={`${td} font-bold`}>
+                {formatCurrency(totalOther)}
+              </td>
+              <td className={`${td} font-bold ${accent}`}>
+                {formatCurrency(totalBooking + totalOther)}
+              </td>
+              <td colSpan={6} className="px-3 py-2.5 text-gray-500">
+                Total Records: {records.length}
+              </td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+// ─── Main component ─────────────────────────────────────────────────────────
 export default function DsrTable({
   onEdit,
   onView,
@@ -41,12 +692,12 @@ export default function DsrTable({
   const { dsrList, listLoading, listError, totalCount } = useSelector(
     (state: RootState) => state.dsr,
   );
-  const safeDsrList: DsrRecord[] = Array.isArray(dsrList) ? dsrList : [];
+  const rows: any[] = Array.isArray(dsrList) ? (dsrList as any[]) : [];
 
   const [pageSize, setPageSize] = useState(50);
   const [currentPage, setCurrentPage] = useState(1);
   const [searchTerm, setSearchTerm] = useState("");
-  const [sortField, setSortField] = useState("dsr_date");
+  const [sortField, setSortField] = useState("dsrDate");
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">("desc");
 
   const total = totalCount ?? 0;
@@ -56,28 +707,18 @@ export default function DsrTable({
   const [selectedDsr, setSelectedDsr] = useState<DsrRecord | null>(null);
   const [viewModalOpen, setViewModalOpen] = useState(false);
   const [viewDsr, setViewDsr] = useState<DsrRecord | null>(null);
-
-  // ✅ Dropdown state
   const [openDropdownId, setOpenDropdownId] = useState<string | null>(null);
-  const dropdownRef = useRef<HTMLDivElement>(null);
 
-  // ✅ Close dropdown on outside click
+  // Outside click pe dropdown band
   useEffect(() => {
     const handler = (e: MouseEvent) => {
-      if (
-        dropdownRef.current &&
-        !dropdownRef.current.contains(e.target as Node)
-      ) {
+      if (!(e.target as HTMLElement).closest("[data-dropdown]")) {
         setOpenDropdownId(null);
       }
     };
     document.addEventListener("mousedown", handler);
     return () => document.removeEventListener("mousedown", handler);
   }, []);
-
-  const handlePageChange = (page: number) => {
-    setCurrentPage(page);
-  };
 
   const fetchData = () => {
     dispatch(
@@ -93,26 +734,24 @@ export default function DsrTable({
 
   useEffect(() => {
     fetchData();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentPage, pageSize, searchTerm, sortField, sortOrder]);
 
-  const handlePageSizeChange = (newSize: number) => {
-    setPageSize(newSize);
-    setCurrentPage(1);
-  };
-
-  const handleSort = (field: string) => {
-    if (sortField === field) {
+  const handleSort = (col: Column) => {
+    if (!col.sortable) return;
+    if (sortField === col.key) {
       setSortOrder(sortOrder === "asc" ? "desc" : "asc");
     } else {
-      setSortField(field);
+      setSortField(col.key);
       setSortOrder("asc");
     }
+    setCurrentPage(1);
   };
 
   const handleEditClick = (dsr: DsrRecord) => {
     setSelectedDsr(dsr);
     setShowEditForm(true);
-    if (onEdit) onEdit(dsr);
+    onEdit?.(dsr);
   };
 
   const handleBackToList = () => {
@@ -121,63 +760,21 @@ export default function DsrTable({
     fetchData();
   };
 
-  const formatCurrency = (value: string | number | undefined) => {
-    if (!value || value === "0" || value === 0) return "₹0";
-    const num = typeof value === "string" ? parseFloat(value) : value;
-    if (isNaN(num)) return "₹0";
-    return new Intl.NumberFormat("en-IN", {
-      style: "currency",
-      currency: "INR",
-      minimumFractionDigits: 0,
-      maximumFractionDigits: 0,
-    }).format(num);
-  };
+  // ── Cell renderer ──
+  const renderCell = (dsr: any, col: Column) => {
+    const customerList = parseList(dsr.customer_amount);
+    const vendorList = parseList(dsr.vendor_amount);
 
-  const renderCell = (dsr: DsrRecord, column: BannerColumn) => {
-    // Customer JSON data
-    const customer =
-      Array.isArray(dsr.customer_amount) && dsr.customer_amount.length > 0
-        ? dsr.customer_amount[0]
-        : {};
+    // payment columns pehli entry se aate hain
+    let value = dsr[col.key];
+    if (value === undefined) {
+      if (col.key.startsWith("customer")) value = customerList[0]?.[col.key];
+      else if (col.key.startsWith("vendor")) value = vendorList[0]?.[col.key];
+    }
 
-    // Vendor JSON data
-    const vendor =
-      Array.isArray(dsr.vendor_amount) && dsr.vendor_amount.length > 0
-        ? dsr.vendor_amount[0]
-        : {};
-
-    // Customer payment mapping
-    const customerMap: Record<string, any> = {
-      customerAmountReceivedDate: customer?.amountReceivedDate,
-      cusomerUcBankName: customer?.ucBankName,
-      customerBankName: customer?.customerBankName,
-      customerAmount_received: customer?.bookingAmount,
-      customerAtherAmount: customer?.otherAmount,
-      customerTransactionId: customer?.transactionId,
-      customerRemarksAmountReceived: customer?.remarks,
-      customerEnteredBy: customer?.enteredBy,
-    };
-
-    // Vendor payment mapping
-    const vendorMap: Record<string, any> = {
-      vendorAmountReceivedDate: vendor?.amountReceivedDate,
-      vendorUcBankName: vendor?.ucBankName,
-      vendorCustomerBankName: vendor?.customerBankName,
-      vendorTransactionId: vendor?.transactionId,
-      vendorBookingAmount: vendor?.bookingAmount,
-      vendorOtherAmount: vendor?.otherAmount,
-      vendorRemarksAmountReceived: vendor?.remarks,
-      vendorEnteredBy: vendor?.enteredBy,
-    };
-
-    // Final value
-    const value =
-      customerMap[column.key] ??
-      vendorMap[column.key] ??
-      dsr[column.key as keyof DsrRecord];
-
-    // ✅ Actions column
-    if (column.key === "actions") {
+    // Actions
+    if (col.type === "actions") {
+      const rowId = String(dsr.id);
       return (
         <div className="flex items-center justify-center gap-1">
           <button
@@ -191,7 +788,6 @@ export default function DsrTable({
           >
             <Eye size={15} />
           </button>
-
           <button
             onClick={() => handleEditClick(dsr)}
             className="p-1 rounded text-orange-500 hover:bg-orange-100"
@@ -199,10 +795,9 @@ export default function DsrTable({
           >
             <Edit size={15} />
           </button>
-
           <button
             onClick={() => {
-              if (window.confirm("Delete this DSR?")) onDelete?.(dsr.id!);
+              if (window.confirm("Delete this DSR?")) onDelete?.(rowId);
             }}
             className="p-1 rounded text-red-500 hover:bg-red-100"
             title="Delete"
@@ -210,12 +805,11 @@ export default function DsrTable({
             <Trash2 size={15} />
           </button>
 
-          {/* ✅ More options dropdown */}
-          <div className="relative" ref={dropdownRef}>
+          <div className="relative" data-dropdown>
             <button
               onClick={(e) => {
                 e.stopPropagation();
-                setOpenDropdownId(openDropdownId === dsr.id ? null : dsr.id!);
+                setOpenDropdownId(openDropdownId === rowId ? null : rowId);
               }}
               className="p-1 rounded text-gray-500 hover:bg-gray-100"
               title="More options"
@@ -223,7 +817,7 @@ export default function DsrTable({
               <MoreVertical size={15} />
             </button>
 
-            {openDropdownId === dsr.id && (
+            {openDropdownId === rowId && (
               <div className="absolute right-0 top-full mt-1 w-36 bg-white border border-gray-200 rounded-md shadow-lg z-50">
                 <button
                   onClick={() => {
@@ -261,259 +855,50 @@ export default function DsrTable({
       );
     }
 
-    // Full Name tooltip
-    if (column.key === "fullName") {
+    // Quote Total -> customer payments tooltip
+    if (col.key === "quoteTotal") {
       return (
         <div className="relative group inline-block w-full">
-          <span className="cursor-default">{String(value ?? "—")}</span>
-          {dsr.customerPhone && (
-            <div className="absolute left-0 top-full mt-1 z-50 hidden group-hover:block bg-gray-900 text-white text-xs px-3 py-1.5 rounded-lg shadow-lg whitespace-nowrap pointer-events-none">
-              📞 Phone: {dsr.customerPhone}
-            </div>
+          <span className="cursor-help font-medium">
+            {formatCurrency(value)}
+          </span>
+          {customerList.length > 0 && (
+            <PaymentTooltip records={customerList} type="customer" />
           )}
         </div>
       );
     }
 
-    if (column.key === "total") {
+    // Vendor Balance -> vendor payments tooltip
+    if (col.key === "vendorBalanceAmount") {
       return (
         <div className="relative group inline-block w-full">
           <span className="cursor-help font-medium">
-            {formatCurrency(value as string | number)}
+            {formatCurrency(value)}
           </span>
-
-          {dsr.customer_amount &&
-            Array.isArray(dsr.customer_amount) &&
-            dsr.customer_amount.length > 0 && (
-              <div className="absolute left-1/2 transform -translate-x-1/2 top-full mt-2 z-50 hidden group-hover:block bg-white border border-gray-300 rounded-lg shadow-2xl w-auto pointer-events-auto">
-                <div className="p-2.5 bg-gradient-to-r from-orange-500 to-orange-600 text-white text-xs font-semibold rounded-t-lg">
-                  Customer Amount Details ({dsr.customer_amount.length} Records)
-                </div>
-                <div className="overflow-x-auto max-h-[500px] overflow-y-auto">
-                  <table className="w-auto text-xs border-collapse table-auto">
-                    <thead className="bg-gray-100 sticky top-0">
-                      <tr className="border-b-2 border-gray-300">
-                        <th className="px-3 py-2.5 text-left font-semibold text-gray-700 border-r border-gray-200 whitespace-nowrap">S.No</th>
-                        <th className="px-3 py-2.5 text-left font-semibold text-gray-700 border-r border-gray-200 whitespace-nowrap">Booking Amount</th>
-                        <th className="px-3 py-2.5 text-left font-semibold text-gray-700 border-r border-gray-200 whitespace-nowrap">Other Amount</th>
-                        <th className="px-3 py-2.5 text-left font-semibold text-gray-700 border-r border-gray-200 whitespace-nowrap">Total Amount</th>
-                        <th className="px-3 py-2.5 text-left font-semibold text-gray-700 border-r border-gray-200 whitespace-nowrap">Received Date</th>
-                        <th className="px-3 py-2.5 text-left font-semibold text-gray-700 border-r border-gray-200 whitespace-nowrap">Transaction ID</th>
-                        <th className="px-3 py-2.5 text-left font-semibold text-gray-700 border-r border-gray-200 whitespace-nowrap">UC Bank Name</th>
-                        <th className="px-3 py-2.5 text-left font-semibold text-gray-700 border-r border-gray-200 whitespace-nowrap">Customer Bank Name</th>
-                        <th className="px-3 py-2.5 text-left font-semibold text-gray-700 border-r border-gray-200 whitespace-nowrap">Remarks</th>
-                        <th className="px-3 py-2.5 text-left font-semibold text-gray-700 whitespace-nowrap">Entered By</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {dsr.customer_amount.map((customer: any, index: number) => {
-                        const bookingAmount = customer.bookingAmount || customer.customerAmount_received || "0";
-                        const otherAmount = customer.otherAmount || customer.customerAtherAmount || "0";
-                        return (
-                          <tr key={index} className="border-b border-gray-200 hover:bg-gray-50">
-                            <td className="px-3 py-2.5 text-gray-900 font-medium border-r border-gray-200 bg-gray-50 whitespace-nowrap text-center">{index + 1}</td>
-                            <td className="px-3 py-2.5 text-gray-900 font-medium border-r border-gray-200 whitespace-nowrap">{formatCurrency(bookingAmount)}</td>
-                            <td className="px-3 py-2.5 text-gray-900 font-medium border-r border-gray-200 whitespace-nowrap">{formatCurrency(otherAmount)}</td>
-                            <td className="px-3 py-2.5 text-gray-900 font-bold text-orange-600 border-r border-gray-200 whitespace-nowrap">
-                              {formatCurrency((parseFloat(bookingAmount) || 0) + (parseFloat(otherAmount) || 0))}
-                            </td>
-                            <td className="px-3 py-2.5 text-gray-900 border-r border-gray-200 whitespace-nowrap">
-                              {customer.amountReceivedDate || customer.customerAmountReceivedDate
-                                ? new Date(customer.amountReceivedDate || customer.customerAmountReceivedDate).toLocaleDateString("en-IN", { day: "2-digit", month: "2-digit", year: "numeric" })
-                                : "—"}
-                            </td>
-                            <td className="px-3 py-2.5 text-gray-900 font-mono text-xs border-r border-gray-200">
-                              <div className="truncate" title={customer.transactionId || customer.customerTransactionId}>
-                                {customer.transactionId || customer.customerTransactionId || "—"}
-                              </div>
-                            </td>
-                            <td className="px-3 py-2.5 text-gray-900 border-r border-gray-200 whitespace-nowrap">{customer.ucBankName || customer.cusomerUcBankName || "—"}</td>
-                            <td className="px-3 py-2.5 text-gray-900 border-r border-gray-200 whitespace-nowrap">{customer.customerBankName || "—"}</td>
-                            <td className="px-3 py-2.5 text-gray-900 max-w-[250px] border-r border-gray-200" title={customer.remarks || customer.customerRemarksAmountReceived}>
-                              <div className="truncate">{customer.remarks || customer.customerRemarksAmountReceived || "—"}</div>
-                            </td>
-                            <td className="px-3 py-2.5 text-gray-900 whitespace-nowrap">{customer.enteredBy || customer.customerEnteredBy || "—"}</td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                    <tfoot className="bg-gray-50 sticky bottom-0">
-                      <tr className="border-t-2 border-gray-300">
-                        <td className="px-3 py-2.5 font-bold text-gray-700 border-r border-gray-200 whitespace-nowrap">Total</td>
-                        <td className="px-3 py-2.5 font-bold text-gray-900 border-r border-gray-200 whitespace-nowrap">
-                          {formatCurrency(dsr.customer_amount.reduce((sum: number, c: any) => { const amt = parseFloat(c.bookingAmount || c.customerAmount_received || "0"); return sum + (isNaN(amt) ? 0 : amt); }, 0))}
-                        </td>
-                        <td className="px-3 py-2.5 font-bold text-gray-900 border-r border-gray-200 whitespace-nowrap">
-                          {formatCurrency(dsr.customer_amount.reduce((sum: number, c: any) => { const amt = parseFloat(c.otherAmount || c.customerAtherAmount || "0"); return sum + (isNaN(amt) ? 0 : amt); }, 0))}
-                        </td>
-                        <td className="px-3 py-2.5 font-bold text-orange-600 border-r border-gray-200 whitespace-nowrap">
-                          {formatCurrency(dsr.customer_amount.reduce((sum: number, c: any) => {
-                            const b = parseFloat(c.bookingAmount || c.customerAmount_received || "0");
-                            const o = parseFloat(c.otherAmount || c.customerAtherAmount || "0");
-                            return sum + (isNaN(b) ? 0 : b) + (isNaN(o) ? 0 : o);
-                          }, 0))}
-                        </td>
-                        <td colSpan={6} className="px-3 py-2.5 text-gray-500 whitespace-nowrap">Total Records: {dsr.customer_amount.length}</td>
-                      </tr>
-                    </tfoot>
-                  </table>
-                </div>
-              </div>
-            )}
+          {vendorList.length > 0 && (
+            <PaymentTooltip records={vendorList} type="vendor" />
+          )}
         </div>
       );
     }
 
-    if (column.key === "balance_amount") {
-      return (
-        <div className="relative group inline-block w-full">
-          <span className="cursor-help font-medium">
-            {formatCurrency(value as string | number)}
-          </span>
-
-          {dsr.vendor_amount &&
-            Array.isArray(dsr.vendor_amount) &&
-            dsr.vendor_amount.length > 0 && (
-              <div className="absolute left-1/2 transform -translate-x-1/2 top-full mt-2 z-50 hidden group-hover:block bg-white border border-gray-300 rounded-lg shadow-2xl w-auto pointer-events-auto">
-                <div className="p-2.5 bg-gradient-to-r from-blue-500 to-blue-600 text-white text-xs font-semibold rounded-t-lg">
-                  Vendor Payment Details ({dsr.vendor_amount.length} Records)
-                </div>
-                <div className="overflow-x-auto max-h-[500px] overflow-y-auto">
-                  <table className="w-auto text-xs border-collapse table-auto">
-                    <thead className="bg-gray-100 sticky top-0">
-                      <tr className="border-b-2 border-gray-300">
-                        <th className="px-3 py-2.5 text-left font-semibold text-gray-700 border-r border-gray-200 whitespace-nowrap">S.No</th>
-                        <th className="px-3 py-2.5 text-left font-semibold text-gray-700 border-r border-gray-200 whitespace-nowrap">VDR Amt RCD</th>
-                        <th className="px-3 py-2.5 text-left font-semibold text-gray-700 border-r border-gray-200 whitespace-nowrap">VDR OTHER Amt</th>
-                        <th className="px-3 py-2.5 text-left font-semibold text-gray-700 border-r border-gray-200 whitespace-nowrap">Total Amount</th>
-                        <th className="px-3 py-2.5 text-left font-semibold text-gray-700 border-r border-gray-200 whitespace-nowrap">VDR AMT RCD DATE</th>
-                        <th className="px-3 py-2.5 text-left font-semibold text-gray-700 border-r border-gray-200 whitespace-nowrap">VDR TRANSACTION ID</th>
-                        <th className="px-3 py-2.5 text-left font-semibold text-gray-700 border-r border-gray-200 whitespace-nowrap">UC BANK NAME</th>
-                        <th className="px-3 py-2.5 text-left font-semibold text-gray-700 border-r border-gray-200 whitespace-nowrap">VENDOR BANK NAME</th>
-                        <th className="px-3 py-2.5 text-left font-semibold text-gray-700 border-r border-gray-200 whitespace-nowrap">VDR RMK AMT</th>
-                        <th className="px-3 py-2.5 text-left font-semibold text-gray-700 whitespace-nowrap">Enter BY</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {dsr.vendor_amount.map((vendor: any, index: number) => {
-                        const bookingAmount = vendor.bookingAmount || vendor.vendorBookingAmount || "0";
-                        const otherAmount = vendor.otherAmount || vendor.vendorOtherAmount || "0";
-                        return (
-                          <tr key={index} className="border-b border-gray-200 hover:bg-gray-50">
-                            <td className="px-3 py-2.5 text-gray-900 font-medium border-r border-gray-200 bg-gray-50 whitespace-nowrap text-center">{index + 1}</td>
-                            <td className="px-3 py-2.5 text-gray-900 font-medium border-r border-gray-200 whitespace-nowrap">{formatCurrency(bookingAmount)}</td>
-                            <td className="px-3 py-2.5 text-gray-900 font-medium border-r border-gray-200 whitespace-nowrap">{formatCurrency(otherAmount)}</td>
-                            <td className="px-3 py-2.5 text-gray-900 font-bold text-blue-600 border-r border-gray-200 whitespace-nowrap">
-                              {formatCurrency((parseFloat(bookingAmount) || 0) + (parseFloat(otherAmount) || 0))}
-                            </td>
-                            <td className="px-3 py-2.5 text-gray-900 border-r border-gray-200 whitespace-nowrap">
-                              {vendor.amountReceivedDate || vendor.vendorAmountReceivedDate
-                                ? new Date(vendor.amountReceivedDate || vendor.vendorAmountReceivedDate).toLocaleDateString("en-IN", { day: "2-digit", month: "2-digit", year: "numeric" })
-                                : "—"}
-                            </td>
-                            <td className="px-3 py-2.5 text-gray-900 font-mono text-xs border-r border-gray-200">
-                              <div className="truncate max-w-[200px]" title={vendor.transactionId || vendor.vendorTransactionId}>
-                                {vendor.transactionId || vendor.vendorTransactionId || "—"}
-                              </div>
-                            </td>
-                            <td className="px-3 py-2.5 text-gray-900 border-r border-gray-200 whitespace-nowrap">{vendor.ucBankName || vendor.vendorUcBankName || "—"}</td>
-                            <td className="px-3 py-2.5 text-gray-900 border-r border-gray-200 whitespace-nowrap">{vendor.customerBankName || vendor.vendorCustomerBankName || "—"}</td>
-                            <td className="px-3 py-2.5 text-gray-900 max-w-[250px] border-r border-gray-200" title={vendor.remarks || vendor.vendorRemarksAmountReceived}>
-                              <div className="truncate">{vendor.remarks || vendor.vendorRemarksAmountReceived || "—"}</div>
-                            </td>
-                            <td className="px-3 py-2.5 text-gray-900 whitespace-nowrap">{vendor.enteredBy || vendor.vendorEnteredBy || "—"}</td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                    <tfoot className="bg-gray-50 sticky bottom-0">
-                      <tr className="border-t-2 border-gray-300">
-                        <td className="px-3 py-2.5 font-bold text-gray-700 border-r border-gray-200 whitespace-nowrap">Total</td>
-                        <td className="px-3 py-2.5 font-bold text-gray-900 border-r border-gray-200 whitespace-nowrap">
-                          {formatCurrency(dsr.vendor_amount.reduce((sum: number, v: any) => { const amt = parseFloat(v.bookingAmount || v.vendorBookingAmount || "0"); return sum + (isNaN(amt) ? 0 : amt); }, 0))}
-                        </td>
-                        <td className="px-3 py-2.5 font-bold text-gray-900 border-r border-gray-200 whitespace-nowrap">
-                          {formatCurrency(dsr.vendor_amount.reduce((sum: number, v: any) => { const amt = parseFloat(v.otherAmount || v.vendorOtherAmount || "0"); return sum + (isNaN(amt) ? 0 : amt); }, 0))}
-                        </td>
-                        <td className="px-3 py-2.5 font-bold text-blue-600 border-r border-gray-200 whitespace-nowrap">
-                          {formatCurrency(dsr.vendor_amount.reduce((sum: number, v: any) => {
-                            const b = parseFloat(v.bookingAmount || v.vendorBookingAmount || "0");
-                            const o = parseFloat(v.otherAmount || v.vendorOtherAmount || "0");
-                            return sum + (isNaN(b) ? 0 : b) + (isNaN(o) ? 0 : o);
-                          }, 0))}
-                        </td>
-                        <td colSpan={6} className="px-3 py-2.5 text-gray-500 whitespace-nowrap">Total Records: {dsr.vendor_amount.length}</td>
-                      </tr>
-                    </tfoot>
-                  </table>
-                </div>
-              </div>
-            )}
-        </div>
-      );
+    if (col.type === "currency") {
+      return <span className="font-medium">{formatCurrency(value)}</span>;
     }
 
-    // Currency fields
-    const currencyFields = [
-      "customer_rate", "customer_toll", "park_tax", "gst_amt", "other_amount",
-      "tds", "remaining_amount", "vendor_rate", "vendor_toll", "vendor_park_tax",
-      "customer_to_vendor", "outstanding", "balance_amount", "rate", "pay",
-      "final_balance", "before_amt", "final_amt", "gst", "customerAmount_received",
-      "customerAtherAmount", "vendorBookingAmount", "vendorOtherAmount",
-    ];
-
-    if (currencyFields.includes(column.key)) {
-      return <span className="font-medium">{formatCurrency(value as string | number)}</span>;
+    if (col.type === "date") {
+      return <>{formatDate(value)}</>;
     }
 
-    // Date fields
-    const dateFields = [
-      "dsr_date", "pickupDateTime", "dropDateTime",
-      "customerAmountReceivedDate", "vendorAmountReceivedDate",
-    ];
-
-    if (dateFields.includes(column.key) && value) {
-      try {
-        return new Date(value).toLocaleDateString("en-IN");
-      } catch {
-        return <span className="text-gray-400">—</span>;
-      }
-    }
-
-    // Default render
     return value !== undefined && value !== null && value !== "" ? (
-      String(value)
+      <>{String(value)}</>
     ) : (
       <span className="text-gray-400">—</span>
     );
   };
 
-  const getBannerGroups = () => {
-    const groups: Array<{ id: string; label: string; colSpan: number; darkColor: string }> = [];
-    let current: { id: string; label: string; colSpan: number; darkColor: string } | null = null;
-
-    DSR_TABLE_BANNER.forEach((col, i) => {
-      const colors = GROUP_COLORS[col.groupLabel];
-      if (!current || current.label !== col.groupLabel) {
-        if (current) groups.push(current);
-        current = { id: `${col.groupLabel}-${i}`, label: col.groupLabel, colSpan: 1, darkColor: colors.dark };
-      } else {
-        current.colSpan += 1;
-      }
-    });
-
-    if (current) groups.push(current);
-    return groups;
-  };
-
-  const bannerGroups = getBannerGroups();
-
-  const getCellBgClass = (column: BannerColumn) => {
-    const colors = GROUP_COLORS[column.groupLabel];
-    return colors.light;
-  };
-
-  // Edit Mode ON → DsrForm dikhao
+  // ── Edit mode ──
   if (showEditForm && selectedDsr) {
     return (
       <div className="w-full">
@@ -531,13 +916,15 @@ export default function DsrTable({
     );
   }
 
-  // Main Table
+  // ── Table ──
   return (
     <div className="w-full bg-white rounded-xl shadow-lg overflow-hidden">
       {/* HEADER */}
       <div className="bg-gradient-to-r from-orange-50 to-orange-100 p-4">
         <div className="pl-4 border-l-8 border-orange-500 bg-white px-4 rounded-md shadow-sm">
-          <h2 className="text-3xl font-bold py-3 text-orange-600">DSR Records</h2>
+          <h2 className="text-3xl font-bold py-3 text-orange-600">
+            DSR Records
+          </h2>
         </div>
       </div>
 
@@ -545,12 +932,18 @@ export default function DsrTable({
       <div className="p-4 border-b border-gray-200 bg-white">
         <div className="flex flex-wrap gap-3 items-center justify-between">
           <div className="relative flex-1 w-auto">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
+            <Search
+              className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
+              size={18}
+            />
             <input
               type="text"
-              placeholder="Search by name, lead ID, booking ID..."
+              placeholder="Search by name, company, booking ID, vehicle no..."
               value={searchTerm}
-              onChange={(e) => { setSearchTerm(e.target.value); setCurrentPage(1); }}
+              onChange={(e) => {
+                setSearchTerm(e.target.value);
+                setCurrentPage(1);
+              }}
               className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500"
             />
           </div>
@@ -558,11 +951,16 @@ export default function DsrTable({
           <div className="flex gap-2">
             <select
               value={pageSize}
-              onChange={(e) => handlePageSizeChange(Number(e.target.value))}
+              onChange={(e) => {
+                setPageSize(Number(e.target.value));
+                setCurrentPage(1);
+              }}
               className="px-3 py-2 border border-gray-300 rounded-lg text-sm"
             >
               {[10, 25, 50, 100].map((n) => (
-                <option key={n} value={n}>{n} rows</option>
+                <option key={n} value={n}>
+                  {n} rows
+                </option>
               ))}
             </select>
 
@@ -582,90 +980,103 @@ export default function DsrTable({
         </div>
       </div>
 
-      {/* ERROR BANNER */}
+      {/* ERROR */}
       {listError && (
         <div className="mx-4 mt-3 px-4 py-3 bg-red-50 border border-red-200 rounded-lg text-red-600 text-sm flex items-center gap-2">
           <span className="font-semibold">Error:</span>
           {listError}
-          <button onClick={fetchData} className="ml-auto text-red-500 underline">Retry</button>
+          <button
+            onClick={fetchData}
+            className="ml-auto text-red-500 underline"
+          >
+            Retry
+          </button>
         </div>
       )}
 
       {/* TABLE */}
-      <div className="overflow-x-auto" style={{ maxHeight: "calc(100vh - 300px)" }}>
+      <div
+        className="overflow-x-auto"
+        style={{ maxHeight: "calc(100vh - 300px)" }}
+      >
         <table className="w-auto border-collapse">
           <thead className="sticky top-0 z-20">
             <tr>
-              {bannerGroups.map((group) => (
+              {BANNER_GROUPS.map((g, i) => (
                 <th
-                  key={group.id}
-                  colSpan={group.colSpan}
-                  className={`p-3 border-2 border-white ${group.darkColor}`}
+                  key={`${g.label}-${i}`}
+                  colSpan={g.colSpan}
+                  style={{ backgroundColor: GROUP_COLORS[g.label].dark }}
+                  className="p-3 border-2 border-white"
                 >
                   <div className="text-sm font-black uppercase tracking-wide text-white text-center">
-                    {group.label}
+                    {g.label}
                   </div>
                 </th>
               ))}
             </tr>
             <tr>
-              {DSR_TABLE_BANNER.map((column) => {
-                const colors = GROUP_COLORS[column.groupLabel];
-                return (
-                  <th
-                    key={column.key}
-                    onClick={() => handleSort(column.key)}
-                    className={`
-                      ${column.minWidthClass}
-                      px-2 py-3 text-xs font-semibold text-white
-                      border border-white cursor-pointer ${colors.dark}
-                      hover:brightness-95 whitespace-nowrap
-                      text-${column.align ?? "left"}
-                    `}
-                  >
-                    {column.label}
-                    {sortField === column.key && (sortOrder === "asc" ? " ↑" : " ↓")}
-                  </th>
-                );
-              })}
+              {COLUMNS.map((col) => (
+                <th
+                  key={col.key}
+                  onClick={() => handleSort(col)}
+                  style={{ backgroundColor: GROUP_COLORS[col.group].dark }}
+                  className={`${col.width ?? ""} px-2 py-3 text-xs font-semibold text-white border border-white whitespace-nowrap text-left ${
+                    col.sortable ? "cursor-pointer hover:brightness-95" : ""
+                  }`}
+                >
+                  {col.label}
+                  {sortField === col.key && (sortOrder === "asc" ? " ↑" : " ↓")}
+                </th>
+              ))}
             </tr>
           </thead>
 
-          <tbody className="divide-y divide-red-500">
+          <tbody>
             {listLoading ? (
               <tr>
-                <td colSpan={DSR_TABLE_BANNER.length} className="text-center py-20 border border-white">
+                <td
+                  colSpan={COLUMNS.length}
+                  className="text-center py-20 border border-white"
+                >
                   <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-orange-500 mx-auto" />
-                  <p className="text-gray-400 mt-3 text-sm">Loading DSR records...</p>
+                  <p className="text-gray-400 mt-3 text-sm">
+                    Loading DSR records...
+                  </p>
                 </td>
               </tr>
-            ) : safeDsrList.length === 0 ? (
+            ) : rows.length === 0 ? (
               <tr>
-                <td colSpan={DSR_TABLE_BANNER.length} className="text-center py-12 border border-white">
+                <td
+                  colSpan={COLUMNS.length}
+                  className="text-center py-12 border border-white"
+                >
                   <Search size={32} className="text-gray-400 mx-auto mb-2" />
                   <p className="text-gray-500 text-lg">No DSR records found</p>
-                  {searchTerm && <p className="text-gray-400 text-sm mt-1">Try changing your search</p>}
+                  {searchTerm && (
+                    <p className="text-gray-400 text-sm mt-1">
+                      Try changing your search
+                    </p>
+                  )}
                 </td>
               </tr>
             ) : (
-              safeDsrList.map((dsr, rowIndex) => (
-                <tr key={dsr.id || rowIndex} className="hover:shadow-md transition-all duration-200">
-                  {DSR_TABLE_BANNER.map((column) => {
-                    const cellBgClass = getCellBgClass(column);
-                    return (
-                      <td
-                        key={column.key}
-                        className={`
-                          ${column.minWidthClass}
-                          px-2 py-2 border border-gray-500 text-xs whitespace-nowrap
-                          ${cellBgClass} text-black
-                          ${column.align === "center" ? "text-center" : ""}
-                        `}
-                      >
-                        {renderCell(dsr, column)}
-                      </td>
-                    );
-                  })}
+              rows.map((dsr, idx) => (
+                <tr
+                  key={dsr.id ?? idx}
+                  className="hover:shadow-md transition-all duration-200"
+                >
+                  {COLUMNS.map((col) => (
+                    <td
+                      key={col.key}
+                      style={{ backgroundColor: GROUP_COLORS[col.group].light }}
+                      className={`${col.width ?? ""} px-2 py-2 border border-gray-400 text-xs whitespace-nowrap text-black ${
+                        col.type === "actions" ? "text-center" : ""
+                      }`}
+                    >
+                      {renderCell(dsr, col)}
+                    </td>
+                  ))}
                 </tr>
               ))
             )}
@@ -673,21 +1084,25 @@ export default function DsrTable({
         </table>
       </div>
 
-      {/* Pagination */}
+      {/* PAGINATION */}
       <Pagination
         currentPage={currentPage}
         totalPages={totalPages}
         totalItems={total}
         rowsPerPage={pageSize}
-        onPageChange={handlePageChange}
+        onPageChange={setCurrentPage}
       />
 
-      {/* View DSR Modal */}
+      {/* VIEW MODAL */}
       <ViewDsrModal
         dsr={viewDsr}
         isOpen={viewModalOpen}
-        onClose={() => { setViewModalOpen(false); setViewDsr(null); }}
+        onClose={() => {
+          setViewModalOpen(false);
+          setViewDsr(null);
+        }}
       />
     </div>
   );
 }
+ 
