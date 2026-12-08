@@ -130,23 +130,19 @@ const dsrSlice = createSlice({
   extraReducers: (builder) => {
     builder
       // ── Fetch All ──────────────────────────────────────────────────────────
-      // ─── FETCH ALL ──────────────────────────────────────────────────────────
       .addCase(fetchAllDsr.pending, (state) => {
         state.listLoading = true;
         state.listError = null;
       })
-
       .addCase(fetchAllDsr.fulfilled, (state, action) => {
         state.listLoading = false;
         state.listError = null;
 
+        // Backend shape: { data: [...], pagination: { total, ... } }
         const payload = action.payload;
-
-
-        state.dsrList = payload?.dsrList || [];
-        state.totalCount = payload?.total || 0;
+        state.dsrList = (payload?.data as DsrRecord[]) || [];
+        state.totalCount = payload?.pagination?.total || 0;
       })
-
       .addCase(fetchAllDsr.rejected, (state, action) => {
         state.listLoading = false;
         state.listError = action.payload as string;
@@ -196,9 +192,9 @@ const dsrSlice = createSlice({
         state.updateLoading = false;
         state.updateSuccess = true;
         state.currentDsr = action.payload;
-        // Reflect updated record in list
-        const idx = state.dsrList.findIndex((d) => d.id === action.payload?.id);
-        if (idx !== -1) state.dsrList[idx] = action.payload;
+        // NOTE: update API sirf { id, bookingId, ... } return karta hai, poora
+        // record nahi. List me replace karne se row corrupt ho jati thi, isliye
+        // yahan list touch nahi karte. DsrTable handleBackToList() me refetch karta hai.
       })
       .addCase(updateDsr.rejected, (state, action) => {
         state.updateLoading = false;

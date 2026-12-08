@@ -8,13 +8,7 @@ import { PhoneCall } from "lucide-react";
 import { resolveRole } from "@/lib/roles";
 import { ivrAccessLevel } from "@/features/ivr-calls/ivr.utils";
 
-import {
-  setActiveSection,
-  setActiveLeadView,
-  setActiveWebsiteView,
-  setActiveMaster,
-  setActiveDashboardView,
-} from "@/store/navigationSlice";
+
 
 import {
   Database,
@@ -23,7 +17,6 @@ import {
   Calendar,
   MessageSquare,
   Car,
-  Monitor,
   Download,
   ChevronRight,
   FileBadge,
@@ -152,8 +145,6 @@ const Sidebar: React.FC = () => {
 
   const userData = rawUser?.data ?? rawUser;
 
-
-
   const roleName = String(rawUser?.role_name ?? userData?.role_name ?? "")
     .trim()
     .toLowerCase();
@@ -165,7 +156,6 @@ const Sidebar: React.FC = () => {
   const oldRole = String(rawUser?.role ?? userData?.role ?? "")
     .trim()
     .toLowerCase();
-
 
   const effectiveRole = roleName || accessRole || oldRole;
 
@@ -245,11 +235,12 @@ const Sidebar: React.FC = () => {
   const isSeoTlDigitalMarketing =
     departmentName === "digital marketing" && effectiveRole === "seo tl";
 
-    const showIvr = ivrAccessLevel(
-  resolveRole(currentUser),
-  Number(userData?.id) || null,
-  [roleName, accessRole, subDept, departmentName].join(" "),
-) !== "none";
+  const showIvr =
+    ivrAccessLevel(
+      resolveRole(currentUser),
+      Number(userData?.id) || null,
+      [roleName, accessRole, subDept, departmentName].join(" "),
+    ) !== "none";
 
   // ============================================================
   // ROLE TAGS
@@ -376,6 +367,7 @@ const Sidebar: React.FC = () => {
       isActive:
         is("/dashboard/leads") ||
         is("/dashboard/reports") ||
+        is("/dashboard/website") ||
         is("/dashboard/dsr-form") ||
         is("/dashboard/telesales") ||
         is("/dashboard/presales") ||
@@ -496,24 +488,6 @@ const Sidebar: React.FC = () => {
     },
 
     {
-      key: "website",
-
-      icon: <Monitor size={iconSize} />,
-
-      label: "Website",
-
-      description: "Manage website content",
-
-      isActive: is("/dashboard/website"),
-
-      onClick: () => router.push("/dashboard/website/gac"),
-
-      color: "red" as Color,
-
-      allowedRoles: ["manager", "presale", "super-admin"] as RoleTag[],
-    },
-
-    {
       key: "download-report",
 
       icon: <Download size={iconSize} />,
@@ -532,7 +506,7 @@ const Sidebar: React.FC = () => {
     },
   ].filter((item) => hasAccess(item.allowedRoles));
 
-    const ivrMenuItem = {
+  const ivrMenuItem = {
     key: "ivr-reports",
     icon: <PhoneCall size={iconSize} />,
     label: "IVR Reports",
