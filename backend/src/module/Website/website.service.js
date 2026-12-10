@@ -20,9 +20,9 @@ export const getTripBookings = async (city) => {
   return await getAllTripBookings(city);
 };
 
-export const markWebsiteGacRead = async (id) => {
-  return await markWebsiteGacAsRead(id);
-};
+// export const markWebsiteGacRead = async (id) => {
+//   return await markWebsiteGacAsRead(id);
+// };
 
 export const markTripBookingRead = async (id) => {
   return await markTripBookingAsRead(id);

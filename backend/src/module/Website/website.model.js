@@ -28,11 +28,14 @@ export const createWebsiteGac = async ({ name, country_code, phone, city }) => {
 };
 
 // ================= GET ALL WEBSITE GAC (city + date filter) =================
-// ✅ Ye function missing tha (isi se "getAllWebsiteGac is not defined" aa raha tha)
 
 // Ye "cities" sabhi users ko dikhengi (assignment ki zarurat nahi)
-// Ye "cities" sabhi users ko dikhengi (assignment ki zarurat nahi)
 const GLOBAL_CITIES = ["india"];
+
+// website_gac.created_at aur ivr_call_logs.call_time dono IST me hain -> koi timezone offset nahi.
+// Enquiry se kitni der PEHLE ki IVR call ko bhi count karna hai (minutes).
+// 0 = sirf enquiry ke baad ki calls.
+const IVR_LOOKBACK_MIN = Math.max(0, Math.floor(Number(10) || 0));
 
 export const getAllWebsiteGac = async (city, userCities = [], date) => {
   try {
@@ -47,6 +50,7 @@ export const getAllWebsiteGac = async (city, userCities = [], date) => {
 
     // GAC phone  -> customers.customerPhone (last 10 digit match)
     // customer   -> leads (latest lead ka status)
+    // GAC phone  -> ivr_call_logs.phone_key (last 10 digit) => agent/customer call counts
     let query = `
       SELECT
         g.id,
@@ -60,7 +64,11 @@ export const getAllWebsiteGac = async (city, userCities = [], date) => {
         c.id AS customer_id,
         NULLIF(TRIM(CONCAT_WS(' ', c.firstName, c.middleName, c.lastName)), '') AS customer_name,
         l.id AS lead_id,
-        l.status AS lead_status
+        l.status AS lead_status,
+        CAST(COALESCE(ivr.agent_calls, 0) AS UNSIGNED)     AS agent_calls,
+        CAST(COALESCE(ivr.agent_connected, 0) AS UNSIGNED) AS agent_connected,
+        CAST(COALESCE(ivr.customer_calls, 0) AS UNSIGNED)  AS customer_calls,
+        DATE_FORMAT(ivr.last_call_time, '%Y-%m-%dT%H:%i:%s') AS last_call_time
       FROM website_gac g
 
       -- har phone (last 10 digit) ka ek hi customer (latest id)
@@ -82,6 +90,18 @@ export const getAllWebsiteGac = async (city, userCities = [], date) => {
         GROUP BY customer_id
       ) lm ON lm.customer_id = c.id
       LEFT JOIN leads l ON l.id = lm.lead_id
+
+      -- IVR calls (enquiry ke baad / lookback window ke andar)
+      LEFT JOIN LATERAL (
+        SELECT
+          SUM(i.direction = 'outgoing')                              AS agent_calls,
+          SUM(i.direction = 'outgoing' AND i.response = 'connected') AS agent_connected,
+          SUM(i.direction = 'incoming')                              AS customer_calls,
+          MAX(i.call_time)                                           AS last_call_time
+        FROM ivr_call_logs i
+        WHERE i.phone_key = RIGHT(REGEXP_REPLACE(g.phone, '[^0-9]', ''), 10) COLLATE utf8mb4_0900_ai_ci
+          AND i.call_time >= DATE_SUB(g.created_at, INTERVAL ${IVR_LOOKBACK_MIN} MINUTE)
+      ) ivr ON TRUE
     `;
 
     const conditions = [];
@@ -126,6 +146,36 @@ export const getAllWebsiteGac = async (city, userCities = [], date) => {
     throw new Error(`getAllWebsiteGac failed: ${error.message}`);
   }
 };
+
+// ================= AUTO READ FROM IVR CALLS =================
+// Unread GAC enquiry -> is_read = 1 agar us number (last 10 digit) pe
+//   * koi incoming call (kisi bhi response ke saath), YA
+//   * outgoing call with response = 'connected'
+// enquiry ke created_at (- lookback) ke baad hui ho.
+// Controller me getAllWebsiteGac / getWebsiteGacStats se PEHLE await karna hai.
+export const syncGacReadFromIvr = async () => {
+  try {
+    const [result] = await pool.execute(`
+      UPDATE website_gac g
+      SET g.is_read = 1
+      WHERE (g.is_read = 0 OR g.is_read IS NULL)
+        AND EXISTS (
+          SELECT 1
+          FROM ivr_call_logs i
+          WHERE i.phone_key = RIGHT(REGEXP_REPLACE(g.phone, '[^0-9]', ''), 10) COLLATE utf8mb4_0900_ai_ci
+            AND i.call_time >= DATE_SUB(g.created_at, INTERVAL ${IVR_LOOKBACK_MIN} MINUTE)
+            AND (
+              i.direction = 'incoming'
+              OR (i.direction = 'outgoing' AND i.response = 'connected')
+            )
+        )
+    `);
+    return result.affectedRows;
+  } catch (error) {
+    throw new Error(`syncGacReadFromIvr failed: ${error.message}`);
+  }
+};
+
 // ================= WEBSITE GAC STATS (last N days) =================
 
 /** @type {GacStatKey[]} */
@@ -406,6 +456,8 @@ export const getAllTripBookings = async (city, userCities = []) => {
   }
 };
 
+// (GAC ka manual read ab use nahi hota — IVR se auto hota hai.
+//  Export isliye rakha hai ki service file ka import na toote.)
 export const markWebsiteGacAsRead = async (id) => {
   try {
     const [result] = await pool.execute(

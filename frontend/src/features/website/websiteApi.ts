@@ -23,9 +23,19 @@ export interface WebsiteGacRecord {
   action: GacAction | null;
   created_at: string;
   is_read: number;
+  // 🆕 customers table (phone match) + latest lead
+  customer_id: number | null;
+  customer_name: string | null;
+  lead_id: number | null;
+  lead_status: string | null;
+  // 🆕 IVR call logs (enquiry created_at ke baad ki calls, phone_key match)
+  agent_calls: number; // total outgoing calls (agents ne kitni baar call kiya)
+  agent_connected: number; // outgoing + connected
+  customer_calls: number; // incoming calls (customer ne call kiya)
+  last_call_time: string | null; // last IVR call ka time
 }
 
-// 🆕 GAC list ke filters (city + date)
+// GAC list ke filters (city + date)
 export interface GacFilters {
   city?: string; // "all" | "mumbai" | "delhi" ...
   date?: string; // "YYYY-MM-DD" | "all"
@@ -33,7 +43,7 @@ export interface GacFilters {
   silent?: boolean; // true => loading skeleton nahi dikhana (sirf UI ke liye)
 }
 
-// 🆕 Day-wise stats (sparkline + yesterday compare ke liye)
+// Day-wise stats (sparkline + yesterday compare ke liye)
 // Stat card / series ke keys (backend GacStatKey se same)
 export type GacStatKey = "total" | "read" | "unread" | GacAction;
 
@@ -42,7 +52,7 @@ export interface GacStats {
   series: Record<GacStatKey, number[]>; // har key ke liye dates jitni length
 }
 
-// 🆕 /website-gac/gac ka data: list + stats ek hi response me
+// /website-gac/gac ka data: list + stats ek hi response me
 export interface GacListPayload {
   list: WebsiteGacRecord[];
   stats: GacStats | null;
@@ -280,27 +290,8 @@ export const getTripBookingByIdApi = async (
   }
 };
 
-// ─── MARK WEBSITE GAC AS READ ─────────────────────────────
-
-export const markWebsiteGacReadApi = async (id: number): Promise<void> => {
-  try {
-    await axiosInstance.patch(`/website-gac/gac/${id}/read`);
-  } catch (error: any) {
-    console.error(
-      "❌ Mark Website GAC Read Error:",
-      error.response?.data || error.message,
-    );
-
-    throw new Error(
-      error.response?.data?.message ||
-        error.response?.data?.error ||
-        error.message ||
-        "Failed to mark lead as read",
-    );
-  }
-};
-
 // ─── MARK TRIP BOOKING AS READ ─────────────────────────────
+// (GAC ka manual "mark read" hata diya — ab IVR calls se auto read hota hai)
 
 export const markTripBookingReadApi = async (id: number): Promise<void> => {
   try {

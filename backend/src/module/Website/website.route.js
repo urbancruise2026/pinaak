@@ -9,7 +9,7 @@ import {
   getTripBookingsController,
   getWebsiteGacController,
   markTripBookingReadController,
-  markWebsiteGacReadController,
+  // markWebsiteGacReadController,
   updateWebsiteGacActionController, // 🆕
 } from "./website.controller.js";
 import { verifyJWT } from "../../middlewares/auth.middleware.js";
@@ -20,7 +20,7 @@ router.get("/captcha", getCaptchaController);
 
 router.post("/gac", createWebsiteGacController);
 router.get("/gac", verifyJWT, getWebsiteGacController);
-router.patch("/gac/:id/read", markWebsiteGacReadController);
+// router.patch("/gac/:id/read", markWebsiteGacReadController);
 router.patch("/gac/:id/action", verifyJWT, updateWebsiteGacActionController); // 🆕
 
 router.post("/trip-bookings", createTripBookingController);

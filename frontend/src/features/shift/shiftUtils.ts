@@ -1,5 +1,7 @@
 import type {
   CallPurpose,
+  CallPurposeDay,
+  CallPurposeType,
   CallWindow,
   ShiftAgent,
   ShiftAgentPayload,
@@ -18,36 +20,63 @@ export const DAYS_FULL = [
 
 export const DEFAULT_SUNDAY = { start: "10:30", end: "18:30" };
 
-/** Options an admin can pick when adding an outbound calling time. */
-export const CALL_PURPOSES: { value: CallPurpose; label: string }[] = [
-  { value: "", label: "General outbound" },
-  { value: "last_day_missed", label: "Last day missed" },
-  { value: "corp_calling", label: "Corp calling" },
-  { value: "gac", label: "GAC" },
-  { value: "gaq", label: "GAQ" },
-  { value: "whatsapp", label: "WhatsApp" },
+export const CALL_PURPOSE_DAYS: { key: CallPurposeDay; label: string }[] = [
+  { key: "today", label: "Today" },
+  { key: "last_day", label: "Last day" },
 ];
 
-/** Chip colour per outbound option (blue/emerald are the defaults). */
+export const CALL_PURPOSE_TYPES: { key: CallPurposeType; label: string }[] = [
+  { key: "missed", label: "Missed" },
+  { key: "gac", label: "GAC" },
+  { key: "gaq", label: "GAQ" },
+  { key: "whatsapp", label: "WhatsApp" },
+  { key: "corp_calling", label: "Corp calling" },
+];
+
+/** Options an admin can pick when adding an outbound calling time (grouped by day). */
+export const CALL_PURPOSES: { value: CallPurpose; label: string; group: string }[] = [
+  { value: "", label: "General outbound", group: "" },
+  ...CALL_PURPOSE_DAYS.flatMap((d) =>
+    CALL_PURPOSE_TYPES.map((t) => ({
+      value: `${d.key}_${t.key}` as CallPurpose,
+      label: `${d.label}: ${t.label}`,
+      group: d.label,
+    })),
+  ),
+];
+
+export const splitPurposes = (p?: string) =>
+  p ? p.split(",").map((x) => x.trim()).filter(Boolean) : [];
+
+/** Joins options in a fixed order so the same choice always gives the same text. */
+export const joinPurposes = (list: string[]) =>
+  CALL_PURPOSES.filter((o) => o.value && list.includes(o.value))
+    .map((o) => o.value)
+    .join(",");
+
+/** Chip colour: Today = violet, Last day = amber, both = indigo (blue/emerald are the defaults). */
 export const purposeClass = (p: CallPurpose | undefined, fallback: string) => {
-  switch (p) {
-    case "last_day_missed":
-      return "bg-amber-100 text-amber-800";
-    case "corp_calling":
-      return "bg-violet-100 text-violet-800";
-    case "gac":
-      return "bg-rose-100 text-rose-800";
-    case "gaq":
-      return "bg-cyan-100 text-cyan-800";
-    case "whatsapp":
-      return "bg-lime-100 text-lime-800";
-    default:
-      return fallback;
-  }
+  const list = splitPurposes(p);
+  const today = list.some((x) => x.startsWith("today_"));
+  const last = list.some((x) => x.startsWith("last_day_"));
+  if (today && last) return "bg-indigo-100 text-indigo-800";
+  if (today) return "bg-violet-100 text-violet-800";
+  if (last) return "bg-amber-100 text-amber-800";
+  return fallback;
 };
 
-export const purposeLabel = (p?: CallPurpose) =>
-  p ? (CALL_PURPOSES.find((x) => x.value === p)?.label ?? "") : "";
+/** "Today: GAC, GAQ; Last day: Missed" */
+export const purposeLabel = (p?: CallPurpose) => {
+  const list = splitPurposes(p);
+  return CALL_PURPOSE_DAYS.map((d) => {
+    const types = CALL_PURPOSE_TYPES.filter((t) =>
+      list.includes(`${d.key}_${t.key}`),
+    ).map((t) => t.label);
+    return types.length ? `${d.label}: ${types.join(", ")}` : "";
+  })
+    .filter(Boolean)
+    .join("; ");
+};
 
 /* ---------- time helpers ---------- */
 

@@ -10,12 +10,13 @@ import {
   getAllWebsiteGac,
   getWebsiteGacStats,
   updateWebsiteGacAction,
+  syncGacReadFromIvr
 } from "./website.model.js";
 import {
   createTripBooking,
   getTripBookings,
   markTripBookingRead,
-  markWebsiteGacRead,
+  // markWebsiteGacRead,
 } from "./website.service.js";
 
 // ================= CREATE WEBSITE GAC =================
@@ -62,16 +63,12 @@ export const createWebsiteGacController = asyncHandler(async (req, res) => {
 const isDate = (v) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
 
 export const getWebsiteGacController = asyncHandler(async (req, res) => {
-  /** @type {GacListQuery} */
   const { city, date, stats_date } = req.query;
   const userCities = req.user?.city_names || [];
 
-  // stats ka anchor din: stats_date > date > (khali => service aaj ka lega)
-  const statsAnchor = isDate(stats_date)
-    ? stats_date
-    : isDate(date)
-      ? date
-      : undefined;
+  const statsAnchor = isDate(stats_date) ? stats_date : isDate(date) ? date : undefined;
+
+  await syncGacReadFromIvr(); // 🆕 pehle IVR se read sync
 
   const [list, stats] = await Promise.all([
     getAllWebsiteGac(city, userCities, date),
@@ -166,13 +163,13 @@ export const getTripBookingsController = asyncHandler(async (req, res) => {
     .json(new ApiResponse(200, bookings, "Trip bookings fetched successfully"));
 });
 
-export const markWebsiteGacReadController = asyncHandler(async (req, res) => {
-  const { id } = req.params;
+// export const markWebsiteGacReadController = asyncHandler(async (req, res) => {
+//   const { id } = req.params;
 
-  await markWebsiteGacRead(id);
+//   await markWebsiteGacRead(id);
 
-  return res.status(200).json(new ApiResponse(200, {}, "Lead marked as read"));
-});
+//   return res.status(200).json(new ApiResponse(200, {}, "Lead marked as read"));
+// });
 
 export const markTripBookingReadController = asyncHandler(async (req, res) => {
   const { id } = req.params;

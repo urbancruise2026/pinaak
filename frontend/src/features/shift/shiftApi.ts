@@ -3,13 +3,10 @@ import api from "@/lib/axioInstance";
 export type CallType = "inbound" | "outbound";
 
 // Only used on outbound times. "" = general outbound.
-export type CallPurpose =
-  | ""
-  | "last_day_missed"
-  | "corp_calling"
-  | "gac"
-  | "gaq"
-  | "whatsapp";
+export type CallPurposeDay = "today" | "last_day";
+export type CallPurposeType = "missed" | "gac" | "gaq" | "whatsapp" | "corp_calling";
+// One or more options joined by commas, e.g. "today_gac,today_gaq,last_day_missed" ("" = general outbound)
+export type CallPurpose = string;
 
 export type CallWindow = {
   type: CallType;
@@ -73,7 +70,20 @@ export type ShiftAgentPayload = Pick<
 
 export async function fetchShiftAgents(): Promise<ShiftAgent[]> {
   const res = await api.get("/shift/agents");
-  return res.data.data;
+  const list: ShiftAgent[] = res.data.data;
+  // Older saved values (gac, gaq, whatsapp, corp_calling) count as "Today"
+  const LEGACY = ["gac", "gaq", "whatsapp", "corp_calling"];
+  const fix = (p: string) =>
+    (p || "")
+      .split(",")
+      .map((x) => x.trim())
+      .filter(Boolean)
+      .map((x) => (LEGACY.includes(x) ? `today_${x}` : x))
+      .join(",");
+  return list.map((a) => ({
+    ...a,
+    callWindows: a.callWindows.map((w) => ({ ...w, purpose: fix(w.purpose) })),
+  }));
 }
 
 export async function saveShiftAgent(
