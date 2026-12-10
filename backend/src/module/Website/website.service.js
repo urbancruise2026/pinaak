@@ -27,3 +27,18 @@ export const getTripBookings = async (city) => {
 export const markTripBookingRead = async (id) => {
   return await markTripBookingAsRead(id);
 };
+
+
+export const normalizeCity = (c) => {
+  const name = String(c || "").trim().toLowerCase();
+  return name === "gurugram" ? "gurgaon" : name;
+};
+
+export const buildAllowedCities = (userCities = []) => [
+  ...new Set(
+    (Array.isArray(userCities) ? userCities : [])
+      .map(normalizeCity)
+      .flatMap((c) => (c === "gurgaon" ? ["gurgaon", "gurugram"] : [c]))
+      .filter(Boolean),
+  ),
+];

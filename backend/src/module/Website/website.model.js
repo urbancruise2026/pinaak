@@ -1,6 +1,7 @@
 // models/websiteGac.model.js
 
 import { pool } from "../../config/mySqlDB.js";
+import { buildAllowedCities } from "./website.service.js";
 
 /** @typedef {import("./websiteGac.types.js").GacStats} GacStats */
 /** @typedef {import("./websiteGac.types.js").GacStatKey} GacStatKey */
@@ -39,12 +40,12 @@ const IVR_LOOKBACK_MIN = Math.max(0, Math.floor(Number(10) || 0));
 
 export const getAllWebsiteGac = async (city, userCities = [], date) => {
   try {
-    // user ki assigned cities (lowercase) + India wali leads sab ke liye
-    const assigned = Array.isArray(userCities)
-      ? userCities
-          .filter((c) => typeof c === "string" && c.trim())
-          .map((c) => c.trim().toLowerCase())
-      : [];
+    // user ki assigned cities (Gurgaon -> gurgaon + gurugram) + India wali leads sab ke liye
+    const assigned = buildAllowedCities(
+      Array.isArray(userCities)
+        ? userCities.filter((c) => typeof c === "string" && c.trim())
+        : [],
+    );
 
     const allowedCities = [...new Set([...assigned, ...GLOBAL_CITIES])];
 
@@ -109,15 +110,18 @@ export const getAllWebsiteGac = async (city, userCities = [], date) => {
 
     // ── City filter (assigned cities + India) ──
     if (city && city.toLowerCase() !== "all") {
-      const selected = city.trim().toLowerCase();
+      // Gurgaon/Gurugram dono variants
+      const selectedList = buildAllowedCities([city]);
 
       // user ko ye city access nahi hai
-      if (!allowedCities.includes(selected)) {
+      const hasAccess = selectedList.some((c) => allowedCities.includes(c));
+      if (!hasAccess) {
         return [];
       }
 
-      conditions.push(`LOWER(TRIM(g.city)) = ?`);
-      params.push(selected);
+      const placeholders = selectedList.map(() => "?").join(", ");
+      conditions.push(`LOWER(TRIM(g.city)) IN (${placeholders})`);
+      params.push(...selectedList);
     } else {
       // "all" -> user ki apni cities + India
       const placeholders = allowedCities.map(() => "?").join(", ");
@@ -219,11 +223,13 @@ export const getWebsiteGacStats = async (userCities = [], date, days = 7) => {
       Object.fromEntries(STAT_KEYS.map((k) => [k, new Array(span).fill(0)]))
     );
 
-    if (!Array.isArray(userCities) || userCities.length === 0) {
+    // Gurgaon -> gurgaon + gurugram dono
+    const allowedCities = buildAllowedCities(userCities);
+
+    if (allowedCities.length === 0) {
       return { dates, series };
     }
 
-    const allowedCities = userCities.map((c) => c.trim().toLowerCase());
     const placeholders = allowedCities.map(() => "?").join(", ");
 
     const query = `
@@ -270,7 +276,6 @@ export const getWebsiteGacStats = async (userCities = [], date, days = 7) => {
     throw new Error(`getWebsiteGacStats failed: ${error.message}`);
   }
 };
-
 // ================= HELPERS FOR TRIP BOOKING INSERT =================
 // trip_bookings columns (from SHOW COLUMNS):
 //   firstName varchar(100) NOT NULL, middleName varchar(100) NULL,
