@@ -5,6 +5,7 @@ import type {
   AccessMapAgent,
   BreakPreview,
   LiveStatus,
+  TeamBreakNotice,
   CallSort,
   AgentsResult,
   AttemptRow,
@@ -152,6 +153,11 @@ export const getBreakPreview = async (agentId?: number): Promise<BreakPreview> =
   } catch (error: unknown) {
     throw new Error(getErrorMessage(error, "Failed to check break status"));
   }
+};
+
+export const getTeamBreakNotice = async (): Promise<TeamBreakNotice> => {
+  const { data } = await axiosInstance.get<ApiResponse<TeamBreakNotice>>("/ivr/breaks/team");
+  return data.data;
 };
 
 export const getLiveStatus = async (): Promise<LiveStatus> => {

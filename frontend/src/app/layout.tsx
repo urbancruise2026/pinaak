@@ -7,6 +7,10 @@ import "react-toastify/dist/ReactToastify.css"; // Toastify CSS
 import { SocketProvider } from "../providers/SocketProvider";
 import GlobalWidgets from "@/components/common/GlobalWidgets";
 import IvrCallPopup from "@/features/ivr-calls/components/IvrCallPopup";
+import BreakAlertPopup from "@/features/ivr-calls/components/BreakAlertPopup";
+import BreakNoticePopup from "@/features/ivr-calls/components/BreakNoticePopup";
+import LiveCallsPanel from "@/features/ivr-calls/components/LiveCallsPanel";
+
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -39,7 +43,10 @@ export default function RootLayout({
             <GlobalWidgets />
             {children}
             <IvrCallPopup />
-          </SocketProvider>
+            <LiveCallsPanel />
+            <BreakAlertPopup />
+            <BreakNoticePopup />
+            </SocketProvider>
 
           <ToastContainer
             position="top-right"

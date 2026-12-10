@@ -15,6 +15,7 @@ import { isValidDate, nowIST, todayIST, toInt } from "./ivr.utils.js";
 import { accessLevel, canManage } from "./ivr.access.js";
 import { listWebhookEvents } from "./ivr.webhook.js";
 import { getLiveStatus } from "./ivr.live.js";
+import { getTeamBreaks, levelFor } from "./ivr.breakrules.js";
 import { learnAgentPhonesFromStoredEvents } from "./ivr.model.js";
 import {
   beginBreak,
@@ -355,4 +356,12 @@ export const clickToCall = asyncHandler(async (req, res) => {
     phone: req.body?.phone,
   });
   res.json(new ApiResponse(200, result, `Calling ${result.agent} first, then the customer`));
+});
+
+// Every IVR user (agents + admins): who is on break right now. Polled by the
+// "break started" pop-up. Names and times only - nothing sensitive.
+export const getTeamBreakNotice = asyncHandler(async (req, res) => {
+  const now = nowIST();
+  const breaks = await getTeamBreaks(now);
+  res.json(new ApiResponse(200, { at: now, count: breaks.length, level: levelFor(breaks.length), breaks }, "Team breaks"));
 });
