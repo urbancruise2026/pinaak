@@ -371,3 +371,10 @@ export interface LiveStatus {
   agents: LiveAgent[];
   calls: LiveCall[];
 }
+
+export interface TeamBreakNotice {
+  at: string;
+  count: number;
+  level: "none" | "orange" | "red";
+  breaks: TeamBreak[];
+}

@@ -3,7 +3,7 @@
 import React from "react";
 import { ChevronRight, Phone, X } from "lucide-react";
 import { getLiveStatus } from "../ivrApi";
-import type { LiveAgent, LiveStatus } from "../ivr.types";
+import type { LiveAgent, LiveCall, LiveStatus } from "../ivr.types";
 
 // Side panel for admins / SEO TL (everyone the backend lets into GET /ivr/live):
 // who is ringing, on a call, on break or free - refreshed every 5 seconds.
@@ -56,6 +56,9 @@ const LiveCallsPanel: React.FC = () => {
   const [data, setData] = React.useState<LiveStatus | null>(null);
   const [allowed, setAllowed] = React.useState(true);
   const [open, setOpen] = React.useState(false);
+  // Global call toasts: every new call (any agent, or not yet assigned to anyone).
+  const [toasts, setToasts] = React.useState<LiveCall[]>([]);
+  const seenCalls = React.useRef<Set<string> | null>(null);
 
   React.useEffect(() => {
     try {
@@ -80,7 +83,19 @@ const LiveCallsPanel: React.FC = () => {
       if (document.hidden) return;
       try {
         const d = await getLiveStatus();
-        if (!stop) setData(d);
+        if (stop) return;
+        setData(d);
+        const ids = new Set(d.calls.map((c) => c.callId));
+        if (seenCalls.current === null) {
+          seenCalls.current = ids;
+        } else {
+          const fresh = d.calls.filter((c) => !seenCalls.current!.has(c.callId));
+          seenCalls.current = ids;
+          if (fresh.length) {
+            setToasts((t) => [...t.filter((x) => !fresh.some((f) => f.callId === x.callId)), ...fresh].slice(-4));
+            fresh.forEach((f) => setTimeout(() => setToasts((t) => t.filter((x) => x.callId !== f.callId)), 12000));
+          }
+        }
       } catch (e) {
         const status = (e as { response?: { status?: number } })?.response?.status;
         if (status === 401 || status === 403 || status === 404) {
@@ -99,8 +114,39 @@ const LiveCallsPanel: React.FC = () => {
   if (!allowed || !data) return null;
   const busy = data.counts.onCall + data.counts.ringing;
 
+  const toastLayer = toasts.length ? (
+    <div className="fixed bottom-4 left-4 z-[55] flex w-[300px] max-w-[calc(100vw-2rem)] flex-col gap-2">
+      {toasts.map((c) => (
+        <div key={c.callId} className="rounded-xl border border-slate-300 bg-white p-3 shadow-xl">
+          <div className="flex items-start gap-2">
+            <Phone className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+            <div className="min-w-0 flex-1 text-xs">
+              <p className="truncate text-sm font-bold text-slate-900">
+                {c.direction === "outgoing" ? "Outgoing to" : "Incoming from"} {c.name || c.phone}
+              </p>
+              <p className="text-slate-600">
+                {c.agents.length ? c.agents.map((a) => a.name).join(", ") : "No agent yet (IVR / not assigned)"}
+                {c.department ? ` - ${c.department}` : ""}
+              </p>
+            </div>
+            <button
+              type="button"
+              aria-label="Close"
+              onClick={() => setToasts((t) => t.filter((x) => x.callId !== c.callId))}
+              className="rounded p-1 text-slate-500 hover:bg-slate-100"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+      ))}
+    </div>
+  ) : null;
+
   if (!open) {
     return (
+      <>
+      {toastLayer}
       <button
         type="button"
         onClick={() => toggle(true)}
@@ -111,10 +157,13 @@ const LiveCallsPanel: React.FC = () => {
         {busy > 0 && <span className="rounded-full bg-emerald-600 px-1.5 text-white">{busy}</span>}
         Live
       </button>
+      </>
     );
   }
 
   return (
+    <>
+    {toastLayer}
     <aside className="fixed right-0 top-16 z-40 flex max-h-[80vh] w-[300px] max-w-[calc(100vw-1rem)] flex-col rounded-l-2xl border border-r-0 border-slate-300 bg-slate-50 shadow-2xl">
       <div className="flex items-center gap-2 border-b border-slate-200 px-3 py-2">
         <Phone className="h-4 w-4 text-emerald-600" />
@@ -168,6 +217,7 @@ const LiveCallsPanel: React.FC = () => {
         </div>
       </div>
     </aside>
+    </>
   );
 };
 
