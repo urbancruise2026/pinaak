@@ -542,7 +542,7 @@ export default function SmartPlan({ agents, canEdit, onSave, onNotify }: Props) 
                   onChange={(e) => setKeepSpecial(e.target.checked)}
                   className="h-4 w-4 accent-orange-600"
                 />
-                Keep special outbound times (Last day missed, Corp calling, GAC, GAQ, WhatsApp)
+                Keep special outbound times (Today / Last day: Missed, GAC, GAQ, WhatsApp, Corp calling)
               </label>
               {canEdit && (
                 <button
@@ -586,13 +586,13 @@ export default function SmartPlan({ agents, canEdit, onSave, onNotify }: Props) 
                           ))}
                         </td>
                         <td className="p-3 text-base">
-                          <b>{p.lunch ? fmtRange(p.lunch.start, p.lunch.end) : "—"}</b>
+                          <b className="rounded-md bg-amber-100 px-2 py-1 text-amber-900">{p.lunch ? fmtRange(p.lunch.start, p.lunch.end) : "—"}</b>
                           {lunchChanged && a.break1Start && (
                             <p className="text-sm text-slate-400 line-through">{fmtRange(a.break1Start, a.break1End)}</p>
                           )}
                         </td>
                         <td className="p-3 text-base">
-                          <b>{p.tea ? fmtRange(p.tea.start, p.tea.end) : "—"}</b>
+                          <b className="rounded-md bg-sky-100 px-2 py-1 text-sky-900">{p.tea ? fmtRange(p.tea.start, p.tea.end) : "—"}</b>
                           {teaChanged && a.break2Start && (
                             <p className="text-sm text-slate-400 line-through">{fmtRange(a.break2Start, a.break2End)}</p>
                           )}

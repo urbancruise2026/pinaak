@@ -23,7 +23,10 @@ import type {
   ShiftCity,
 } from "../shiftApi";
 import {
-  CALL_PURPOSES,
+  CALL_PURPOSE_DAYS,
+  CALL_PURPOSE_TYPES,
+  joinPurposes,
+  splitPurposes,
   DAYS_FULL,
   DAYS_SHORT,
   DEFAULT_SUNDAY,
@@ -149,7 +152,7 @@ export default function AgentEditModal({ agent, cities, onClose, onSave }: Props
             ) : (
               <PhoneOutgoing className="h-4 w-4" />
             )}
-            {isIn ? "Incoming calls" : "Outbound calls"}
+            {isIn ? "Today's incoming calls" : "Outbound calls"}
           </p>
           <button
             type="button"
@@ -182,21 +185,6 @@ export default function AgentEditModal({ agent, cities, onClose, onSave }: Props
                 onChange={(e) => setWindow(index, { end: e.target.value })}
                 className={timeInput}
               />
-              {!isIn && (
-                <select
-                  value={w.purpose ?? ""}
-                  onChange={(e) =>
-                    setWindow(index, { purpose: e.target.value as CallPurpose })
-                  }
-                  className={`${timeInput} font-semibold text-slate-600`}
-                >
-                  {CALL_PURPOSES.map((p) => (
-                    <option key={p.value} value={p.value}>
-                      {p.label}
-                    </option>
-                  ))}
-                </select>
-              )}
               <button
                 type="button"
                 title="Remove"
@@ -205,6 +193,48 @@ export default function AgentEditModal({ agent, cities, onClose, onSave }: Props
               >
                 <X className="h-4 w-4" />
               </button>
+
+              {!isIn && (
+                <div className="basis-full rounded-lg bg-slate-50 p-2">
+                  {CALL_PURPOSE_DAYS.map((d) => {
+                    const chosen = splitPurposes(w.purpose);
+                    return (
+                      <div key={d.key} className="flex flex-wrap items-center gap-1.5 py-0.5">
+                        <span className="w-16 text-xs font-bold text-slate-600">{d.label}:</span>
+                        {CALL_PURPOSE_TYPES.map((t) => {
+                          const val = `${d.key}_${t.key}`;
+                          const on = chosen.includes(val);
+                          return (
+                            <button
+                              key={val}
+                              type="button"
+                              onClick={() =>
+                                setWindow(index, {
+                                  purpose: joinPurposes(
+                                    on ? chosen.filter((x) => x !== val) : [...chosen, val],
+                                  ),
+                                })
+                              }
+                              className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold transition ${
+                                on
+                                  ? d.key === "today"
+                                    ? "border-violet-500 bg-violet-600 text-white"
+                                    : "border-amber-500 bg-amber-500 text-white"
+                                  : "border-slate-200 bg-white text-slate-600 hover:border-orange-300"
+                              }`}
+                            >
+                              {t.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    );
+                  })}
+                  <p className="mt-0.5 text-[11px] text-slate-400">
+                    Select none for general outbound. You can select several.
+                  </p>
+                </div>
+              )}
             </div>
           ))}
         </div>
@@ -345,8 +375,8 @@ export default function AgentEditModal({ agent, cities, onClose, onSave }: Props
             </div>
             <Hint>
               Same times apply on every working day. On Sunday they are cut down to
-              the Sunday timing. For outbound, pick a special type (Last day missed, Corp
-              calling, GAC, GAQ or WhatsApp) to mark that calling time.
+              the Sunday timing. For outbound, select one or more options under Today and Last day
+              (Missed, GAC, GAQ, WhatsApp, Corp calling) to mark that calling time.
             </Hint>
           </Section>
 

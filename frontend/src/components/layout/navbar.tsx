@@ -1029,7 +1029,7 @@ export function Navbar() {
   const isShiftActive = is("/dashboard/shift");
   // SHIFT button only appears inside the Leads or IVR modules
   const isLeadsModule = is("/dashboard/leads");
-  const isIvrModule = is("/dashboard/ivr-report");
+  const isIvrModule = is("/dashboard/ivr-reports");
   const showShiftButton = canSeeShift && (isLeadsModule || isIvrModule);
 
   return (

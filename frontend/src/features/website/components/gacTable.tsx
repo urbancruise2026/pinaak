@@ -5,7 +5,6 @@ import { useDispatch, useSelector } from "react-redux";
 import { AppDispatch, RootState } from "@/store/store";
 import {
   getWebsiteGacThunk,
-  markWebsiteGacReadThunk,
   updateWebsiteGacActionThunk,
   selectGacStats,
 } from "../websiteSlice";
@@ -26,6 +25,11 @@ interface WebsiteGacEntry {
   customer_name: string | null;
   lead_id: number | null;
   lead_status: string | null;
+  // IVR call logs se (enquiry ke baad ki calls)
+  agent_calls: number;
+  agent_connected: number;
+  customer_calls: number;
+  last_call_time: string | null;
 }
 
 // Lead status badge colors (leads.status) — jo status list me nahi, wo grey
@@ -361,6 +365,7 @@ const getTrend = (stats: GacStats | null, key: StatFilter) => {
   return { series, dir, text };
 };
 
+// No., Name, Customer, Phone, City, Date, Agent Calls, Status, Lead Status, Action
 const COLUMN_COUNT = 10;
 
 const GACForm: React.FC = () => {
@@ -381,6 +386,7 @@ const GACForm: React.FC = () => {
   const rowsPerPage = 10;
 
   // ✅ EK hi API: list + stats dono aate hain
+  // Read status backend pe IVR calls se auto set hota hai (har fetch pe sync)
   // (city filter backend pe user ki assigned cities se hi lagta hai)
   const fetchData = useCallback(
     (silent = false) =>
@@ -459,15 +465,6 @@ const GACForm: React.FC = () => {
     });
   };
 
-  const handleRead = async (id: number) => {
-    try {
-      await dispatch(markWebsiteGacReadThunk(id)).unwrap();
-      fetchData(true); // stats bhi refresh (bina loading flicker ke)
-    } catch (err) {
-      console.error(err);
-    }
-  };
-
   const handleActionChange = async (id: number, action: GacAction) => {
     try {
       await dispatch(updateWebsiteGacActionThunk({ id, action })).unwrap();
@@ -477,7 +474,7 @@ const GACForm: React.FC = () => {
     }
   };
 
-  // Refresh: current date ka data + stats dono reload
+  // Refresh: IVR sync + current date ka data + stats dono reload
   const handleRefresh = () => {
     fetchData();
   };
@@ -756,9 +753,7 @@ const GACForm: React.FC = () => {
                 <th className="px-6 py-3 font-semibold">Phone</th>
                 <th className="px-6 py-3 font-semibold">City</th>
                 <th className="px-6 py-3 font-semibold">Date</th>
-                <th className="px-6 py-3 font-semibold text-center">
-                  Mark Read
-                </th>
+                <th className="px-6 py-3 font-semibold">Agent Calls</th>
                 <th className="px-6 py-3 font-semibold">Status</th>
                 <th className="px-6 py-3 font-semibold">Lead Status</th>
                 <th className="px-6 py-3 font-semibold">Action</th>
@@ -841,18 +836,37 @@ const GACForm: React.FC = () => {
                       {formatDate(item.created_at)}
                     </td>
 
-                    <td className="px-6 py-3 text-center">
-                      <label className="inline-flex items-center justify-center cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={item.is_read === 1}
-                          disabled={item.is_read === 1}
-                          onChange={() => handleRead(item.id)}
-                          className="w-4 h-4 accent-blue-600 cursor-pointer disabled:cursor-not-allowed"
-                        />
-                      </label>
+                    {/* IVR call logs se: agents ne kitni baar call kiya + customer ne call kiya */}
+                    <td className="px-6 py-3 whitespace-nowrap">
+                      {item.agent_calls > 0 || item.customer_calls > 0 ? (
+                        <div className="text-xs leading-tight space-y-0.5">
+                          <div>
+                            <span className="font-semibold text-slate-800">
+                              {item.agent_calls} agent call
+                              {item.agent_calls !== 1 ? "s" : ""}
+                            </span>
+                            <span className="text-slate-400">
+                              {" "}
+                              ({item.agent_connected} connected)
+                            </span>
+                          </div>
+                          {item.customer_calls > 0 && (
+                            <div className="text-green-600 font-medium">
+                              Customer called {item.customer_calls}×
+                            </div>
+                          )}
+                          {item.last_call_time && (
+                            <div className="text-slate-400">
+                              Last: {formatDate(item.last_call_time)}
+                            </div>
+                          )}
+                        </div>
+                      ) : (
+                        <span className="text-xs text-slate-400">No calls</span>
+                      )}
                     </td>
 
+                    {/* Auto status: IVR call aane/jaane par backend is_read = 1 kar deta hai */}
                     <td className="px-6 py-3">
                       {item.is_read === 1 ? (
                         <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-green-50 text-green-700 text-xs font-semibold">

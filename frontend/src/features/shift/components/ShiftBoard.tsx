@@ -358,7 +358,7 @@ export default function ShiftBoard() {
                       <th className="p-3 pl-5">Agent</th>
                       <th className="p-3">Week Off</th>
                       <th className="p-3">Breaks</th>
-                      <th className="p-3">Incoming</th>
+                      <th className="p-3">Today's Incoming Calls</th>
                       <th className="p-3">Outbound</th>
                       <th className="p-3">City Priority</th>
                       {canEdit && <th className="p-3 pr-5 text-center">Action</th>}
@@ -457,14 +457,14 @@ export default function ShiftBoard() {
 
                           {/* Breaks */}
                           <td className="p-3 text-sm">
-                            <p className="text-slate-700">
-                              <b className="font-extrabold text-slate-800">Lunch:</b>{" "}
+                            <p className="mb-1 w-fit rounded-md bg-amber-100 px-2.5 py-1 font-bold text-amber-900">
+                              <b className="font-extrabold">Lunch:</b>{" "}
                               {a.break1Start && a.break1End
                                 ? fmtRange(a.break1Start, a.break1End)
                                 : "—"}
                             </p>
-                            <p className="mt-0.5 text-slate-700">
-                              <b className="font-extrabold text-slate-800">Tea:</b>{" "}
+                            <p className="w-fit rounded-md bg-sky-100 px-2.5 py-1 font-bold text-sky-900">
+                              <b className="font-extrabold">Tea:</b>{" "}
                               {a.break2Start && a.break2End
                                 ? fmtRange(a.break2Start, a.break2End)
                                 : "—"}
@@ -499,33 +499,41 @@ export default function ShiftBoard() {
                           </td>
 
                           {canEdit && (
-                            <td className="p-3 pr-5 text-center">
-                              <button
-                                onClick={() => setLinkingId(a.id)}
-                                className="mb-2 inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:border-orange-300 hover:text-orange-600"
-                              >
-                                <Link2 className="h-4 w-4" />{" "}
-                                {a.hrmsStaffId ? "Linked" : "Link"}
-                              </button>
-                              <br />
-                              <button
-                                onClick={() => setPausingId(a.id)}
-                                className={`mb-2 inline-flex items-center gap-1.5 rounded-lg border px-4 py-2 text-sm font-semibold transition ${
-                                  a.isPaused
-                                    ? "border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100"
-                                    : "border-slate-200 bg-white text-slate-700 hover:border-orange-300 hover:text-orange-600"
-                                }`}
-                              >
-                                <Pause className="h-4 w-4" />{" "}
-                                {a.isPaused ? "Paused" : "Pause"}
-                              </button>
-                              <br />
-                              <button
-                                onClick={() => setEditingId(a.id)}
-                                className="inline-flex items-center gap-1.5 rounded-lg bg-orange-600 px-4 py-2 text-sm font-semibold text-white shadow transition hover:bg-orange-700"
-                              >
-                                <Pencil className="h-4 w-4" /> Edit
-                              </button>
+                            <td className="p-3 pr-5">
+                              <div className="flex items-center justify-center gap-1.5">
+                                <button
+                                  onClick={() => setLinkingId(a.id)}
+                                  title={a.hrmsStaffId ? "Linked to HRMS staff" : "Link to HRMS staff"}
+                                  aria-label="Link"
+                                  className={`flex h-9 w-9 items-center justify-center rounded-lg border transition ${
+                                    a.hrmsStaffId
+                                      ? "border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                                      : "border-slate-200 bg-white text-slate-600 hover:border-orange-300 hover:text-orange-600"
+                                  }`}
+                                >
+                                  <Link2 className="h-4 w-4" />
+                                </button>
+                                <button
+                                  onClick={() => setPausingId(a.id)}
+                                  title={a.isPaused ? "Paused (click to change)" : "Pause"}
+                                  aria-label="Pause"
+                                  className={`flex h-9 w-9 items-center justify-center rounded-lg border transition ${
+                                    a.isPaused
+                                      ? "border-amber-300 bg-amber-100 text-amber-800 hover:bg-amber-200"
+                                      : "border-slate-200 bg-white text-slate-600 hover:border-orange-300 hover:text-orange-600"
+                                  }`}
+                                >
+                                  <Pause className="h-4 w-4" />
+                                </button>
+                                <button
+                                  onClick={() => setEditingId(a.id)}
+                                  title="Edit"
+                                  aria-label="Edit"
+                                  className="flex h-9 w-9 items-center justify-center rounded-lg bg-orange-600 text-white shadow transition hover:bg-orange-700"
+                                >
+                                  <Pencil className="h-4 w-4" />
+                                </button>
+                              </div>
                             </td>
                           )}
                         </tr>

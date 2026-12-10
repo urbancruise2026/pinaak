@@ -21,13 +21,12 @@ import {
 
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 const CALL_TYPES = ["inbound", "outbound"];
-const OUTBOUND_PURPOSES = [
-  "last_day_missed",
-  "corp_calling",
-  "gac",
-  "gaq",
-  "whatsapp",
-];
+// Outbound options: "Today" or "Last day" + a type, for example today_gac, last_day_missed
+const PURPOSE_DAYS = ["today", "last_day"];
+const PURPOSE_TYPES = ["missed", "gac", "gaq", "whatsapp", "corp_calling"];
+const OUTBOUND_PURPOSES = PURPOSE_DAYS.flatMap((d) =>
+  PURPOSE_TYPES.map((t) => `${d}_${t}`),
+);
 const MAX_WINDOWS = 20;
 
 const bad = (res, message) =>
@@ -111,7 +110,15 @@ export const saveAgent = asyncHandler(async (req, res) => {
 
   const callWindows = rawWindows.map((w) => ({
     type: w?.type,
-    purpose: w?.purpose ? String(w.purpose) : null,
+    // one or more options, comma separated; kept in a fixed order
+    purposeList: [
+      ...new Set(
+        String(w?.purpose ?? "")
+          .split(",")
+          .map((x) => x.trim())
+          .filter(Boolean),
+      ),
+    ],
     start: normTime(w?.start),
     end: normTime(w?.end),
   }));
@@ -119,11 +126,15 @@ export const saveAgent = asyncHandler(async (req, res) => {
   for (const w of callWindows) {
     if (!CALL_TYPES.includes(w.type)) return bad(res, "Invalid call type");
     if (
-      w.purpose !== null &&
-      (w.type !== "outbound" || !OUTBOUND_PURPOSES.includes(w.purpose))
+      w.purposeList.length > 0 &&
+      (w.type !== "outbound" ||
+        w.purposeList.some((p) => !OUTBOUND_PURPOSES.includes(p)))
     ) {
       return bad(res, "Invalid outbound call option");
     }
+    w.purpose = w.purposeList.length
+      ? OUTBOUND_PURPOSES.filter((p) => w.purposeList.includes(p)).join(",")
+      : null;
     if (w.start === null || w.end === null)
       return bad(res, `Call duty (${w.type}): set both start and end time`);
     const wErr = checkSlot(`Call duty (${w.type})`, w.start, w.end);
