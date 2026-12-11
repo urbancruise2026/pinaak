@@ -16,6 +16,7 @@ import { accessLevel, canManage } from "./ivr.access.js";
 import { listWebhookEvents } from "./ivr.webhook.js";
 import { getLiveStatus } from "./ivr.live.js";
 import { getTeamBreaks, levelFor } from "./ivr.breakrules.js";
+import { getAgentsWithPurposeNow, getUnavailable } from "./ivr.shiftinfo.js";
 import { learnAgentPhonesFromStoredEvents } from "./ivr.model.js";
 import {
   beginBreak,
@@ -233,7 +234,14 @@ export const getBreakReport = asyncHandler(async (req, res) => {
     byAgent.set(k, s);
   }
 
-  res.json(new ApiResponse(200, { items, summary: [...byAgent.values()] }, "Break report fetched"));
+  // agents who are on leave / week off / paused today (shown as a strip above the report)
+  const agents = (await model.listAgents()).filter((a) => a.isActive);
+  const un = await getUnavailable(agents.map((a) => a.id), nowIST());
+  const unavailable = agents
+    .filter((a) => un.has(a.id))
+    .map((a) => ({ agentId: a.id, agentName: a.ivrName, ...un.get(a.id) }));
+
+  res.json(new ApiResponse(200, { items, summary: [...byAgent.values()], unavailable }, "Break report fetched"));
 });
 
 /* ------------------------- agents -------------------------------- */
@@ -364,4 +372,31 @@ export const getTeamBreakNotice = asyncHandler(async (req, res) => {
   const now = nowIST();
   const breaks = await getTeamBreaks(now);
   res.json(new ApiResponse(200, { at: now, count: breaks.length, level: levelFor(breaks.length), breaks }, "Team breaks"));
+});
+
+// Missed-call reminder for the agents the Shift module assigns to "today_missed".
+// The caller sees data only for agents mapped to their own login (admins: none unless mapped).
+// The pop-up polls this; it shows on a new missed call and every 10 minutes while pending > 0.
+export const getMissedReminder = asyncHandler(async (req, res) => {
+  const now = nowIST();
+  const mine = await model.getAgentsForLogin(req.user.id);
+  const active = mine.length ? await getAgentsWithPurposeNow("today_missed", now) : [];
+  const eligible = mine.filter((a) => active.includes(a.id));
+  const un = eligible.length ? await getUnavailable(eligible.map((a) => a.id), now) : new Map();
+  const ok = eligible.filter((a) => !un.has(a.id));
+  if (!ok.length) return res.json(new ApiResponse(200, { eligible: false, pending: 0, latest: null }, "Missed reminder"));
+
+  const today = todayIST();
+  const { counts, rows } = await model.getMissedCalls(
+    { from: today, to: today, status: "pending" },
+    { page: 1, limit: 1 },
+    now,
+  );
+  res.json(
+    new ApiResponse(
+      200,
+      { eligible: true, agents: ok.map((a) => a.ivrName), pending: counts.pending ?? 0, latest: rows[0]?.callTime ?? null },
+      "Missed reminder",
+    ),
+  );
 });

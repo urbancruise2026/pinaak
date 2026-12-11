@@ -202,6 +202,7 @@ export interface BreakAgentSummary {
 export interface BreakReport {
   items: BreakRow[];
   summary: BreakAgentSummary[];
+  unavailable?: (Unavailable & { agentId: number; agentName: string })[];
 }
 
 export type BreakLevel = "green" | "orange" | "red";
@@ -344,13 +345,19 @@ export interface AttemptRow {
 }
 
 // ---- live board (admins) ----
-export type LiveState = "on_call" | "calling" | "ringing" | "break" | "free";
+export type LiveState = "on_call" | "calling" | "ringing" | "break" | "free" | "unavailable";
+
+export interface Unavailable {
+  kind: "leave" | "weekoff" | "paused" | "offduty";
+  label: string;
+}
 
 export interface LiveAgent {
   id: number;
   name: string;
   state: LiveState;
   call: { phone: string; name: string | null; direction: string; since: string } | null;
+  unavailable?: Unavailable | null;
   break: { startedAt: string; status: BreakLevel; message: string } | null;
 }
 
@@ -367,7 +374,7 @@ export interface LiveCall {
 
 export interface LiveStatus {
   at: string;
-  counts: { onCall: number; ringing: number; onBreak: number; free: number };
+  counts: { onCall: number; ringing: number; onBreak: number; free: number; unavailable: number };
   agents: LiveAgent[];
   calls: LiveCall[];
 }
@@ -377,4 +384,11 @@ export interface TeamBreakNotice {
   count: number;
   level: "none" | "orange" | "red";
   breaks: TeamBreak[];
+}
+
+export interface MissedReminder {
+  eligible: boolean;
+  agents?: string[];
+  pending: number;
+  latest: string | null;
 }

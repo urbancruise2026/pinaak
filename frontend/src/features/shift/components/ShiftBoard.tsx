@@ -696,16 +696,44 @@ function Windows({
     );
   };
 
-  return (
+    return (
     <div className="flex flex-col items-start gap-1">
       {list.map((w, i) => (
-        <span
-          key={i}
-          className={`rounded-full px-3 py-0.5 text-xs font-semibold ${pillClass(w.purpose)}`}
-        >
-          {fmtWindow(w)}
-        </span>
-      ))}
+  <WindowText key={i} w={w} pillClass={pillClass(w.purpose)} />
+))}
     </div>
+  );
+}
+function WindowText({
+  w,
+  pillClass,
+}: {
+  w: { start: string; end: string; purpose?: CallPurpose };
+  pillClass: string;
+}) {
+  const text = fmtWindow(w);
+  const cut = text.indexOf(" (");
+  const time = cut === -1 ? text : text.slice(0, cut);
+  const label = cut === -1 ? "" : text.slice(cut + 2, text.endsWith(")") ? -1 : undefined); // inside the brackets
+  const m = label.match(/^(Last day|Today)(:?)\s*(.*)$/);
+
+  return (
+    <span className="inline-flex flex-wrap items-center gap-1.5">
+      <span className={`rounded-full px-3 py-0.5 text-xs font-semibold ${pillClass}`}>{time}</span>
+      {label && (
+        <span className="text-xs text-slate-700">
+          (
+          {m ? (
+            <>
+              <b className="font-bold">{m[1]}</b>
+              {m[2]} {m[3]}
+            </>
+          ) : (
+            label
+          )}
+          )
+        </span>
+      )}
+    </span>
   );
 }

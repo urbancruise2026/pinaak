@@ -16,6 +16,7 @@ const DOT: Record<string, string> = {
   ringing: "bg-blue-500 animate-pulse",
   break: "bg-orange-500",
   free: "bg-slate-300",
+  unavailable: "bg-slate-400",
 };
 const LABEL: Record<string, string> = {
   on_call: "On call",
@@ -23,6 +24,7 @@ const LABEL: Record<string, string> = {
   ringing: "Ringing",
   break: "On break",
   free: "Free",
+  unavailable: "Unavailable",
 };
 const BREAK_TEXT: Record<string, string> = { green: "text-green-700", orange: "text-orange-700", red: "text-red-700" };
 
@@ -33,11 +35,11 @@ const since = (iso: string) => {
 };
 
 const AgentRow: React.FC<{ a: LiveAgent }> = ({ a }) => (
-  <li className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5">
+  <li className={`rounded-lg border border-slate-200 px-2.5 py-1.5 ${a.state === "unavailable" ? "bg-slate-100 opacity-70" : "bg-white"}`}>
     <div className="flex items-center gap-2">
       <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${DOT[a.state]}`} />
       <span className="min-w-0 flex-1 truncate text-sm font-semibold text-slate-800">{a.name}</span>
-      <span className="text-[11px] font-semibold text-slate-500">{LABEL[a.state]}</span>
+      <span className="text-[11px] font-semibold text-slate-500">{a.state === "unavailable" && a.unavailable ? a.unavailable.label : LABEL[a.state]}</span>
     </div>
     {a.call && (
       <p className="mt-0.5 truncate pl-4 text-xs text-slate-600">
@@ -181,6 +183,9 @@ const LiveCallsPanel: React.FC = () => {
         <span className="rounded bg-blue-100 px-2 py-0.5 text-blue-800">Ringing {data.counts.ringing}</span>
         <span className="rounded bg-orange-100 px-2 py-0.5 text-orange-800">Break {data.counts.onBreak}</span>
         <span className="rounded bg-slate-200 px-2 py-0.5 text-slate-700">Free {data.counts.free}</span>
+        {data.counts.unavailable > 0 && (
+          <span className="rounded bg-slate-100 px-2 py-0.5 text-slate-500">Away {data.counts.unavailable}</span>
+        )}
       </div>
 
       <div className="space-y-3 overflow-y-auto px-3 pb-3">

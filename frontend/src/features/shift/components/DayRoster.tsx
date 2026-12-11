@@ -310,21 +310,34 @@ function Names({ entries, outbound }: { entries: SlotEntry[]; outbound: boolean 
     return purposeClass(e.purpose, "bg-emerald-100 text-emerald-800");
   };
 
-  return (
-    <div className="flex flex-wrap gap-1.5">
+    return (
+    <div className="flex flex-wrap gap-x-3 gap-y-1.5">
       {entries.map((e) => (
-        <span
-          key={e.agent.id}
-          className={`rounded-full px-3 py-1 text-sm font-semibold ${chipClass(e)}`}
-        >
-          {e.agent.ivrName}
-          {outbound && e.purpose && (
-            <span className="ml-1 font-medium opacity-80">
-              ({purposeLabel(e.purpose)})
-            </span>
-          )}
+        <span key={e.agent.id} className="inline-flex flex-wrap items-center gap-1.5">
+          <span className={`rounded-full px-3 py-1 text-sm font-semibold ${chipClass(e)}`}>
+            {e.agent.ivrName}
+          </span>
+          {outbound && e.purpose && <PurposeText text={purposeLabel(e.purpose)} />}
         </span>
       ))}
     </div>
+  );
+}
+// "Last day: Missed, GAC" -> (**Last day**: Missed, GAC) - bold prefix, no background colour
+function PurposeText({ text }: { text: string }) {
+  const m = String(text).match(/^(Last day|Today)(:?)\s*(.*)$/i);
+  return (
+    <span className="text-xs text-slate-700">
+      (
+      {m ? (
+        <>
+          <b className="font-bold">{m[1]}</b>
+          {m[2]} {m[3]}
+        </>
+      ) : (
+        text
+      )}
+      )
+    </span>
   );
 }

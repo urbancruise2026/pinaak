@@ -174,6 +174,9 @@ const SummaryPanel: React.FC = () => {
   if (!t) return <Empty loading={loading.summary} />;
 
   const unanswered = Math.max(0, t.incoming - t.incomingConnected);
+  // Incoming % = this agent's answered calls / answered calls of all agents (rows above, not the unassigned row)
+  const answeredSum = summary.agents.reduce((x, a) => x + a.incomingAnswered, 0);
+  const pct = (v: number) => (answeredSum > 0 ? `${((v / answeredSum) * 100).toFixed(2)}%` : "-");
   const un = summary.unassigned ?? {
     incomingAnswered: 0,
     incomingUnanswered: 0,
@@ -374,21 +377,24 @@ const SummaryPanel: React.FC = () => {
       {/* ---------------- AGENT-WISE ---------------- */}
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
         <div className="border-b border-slate-200 px-4 py-3">
-          <p className="text-sm font-semibold text-slate-800">Agent-wise</p>
+          <p className="text-sm font-semibold text-slate-800">Agent performance</p>
           <p className="text-xs text-slate-500">
             Total row = the cards above. Calls that never reached an agent have their own row. A call that rang
             several agents is counted under each of them in Unanswered, so agent rows can add up to more than Total.
           </p>
         </div>
         <TableShell>
-          <table className="w-full min-w-[640px] text-sm">
+          <table className="w-full min-w-[820px] text-sm">
             <thead>
               <tr>
                 <TH>Agent</TH>
                 <TH right>Incoming answered</TH>
+                <TH right>Incoming %</TH>
                 <TH right>Incoming unanswered</TH>
+                <TH right>Incoming total</TH>
                 <TH right>Outgoing connected</TH>
                 <TH right>Outgoing not connected</TH>
+                <TH right>Outgoing total</TH>
                 <TH right>Talk time</TH>
               </tr>
             </thead>
@@ -397,9 +403,12 @@ const SummaryPanel: React.FC = () => {
                 <tr key={a.agentName} className="border-t border-slate-100 hover:bg-slate-50">
                   <td className="px-3 py-2.5 font-semibold text-slate-800">{a.agentName}</td>
                   <td className="px-3 py-2.5 text-right text-emerald-700">{n(a.incomingAnswered)}</td>
+                  <td className="px-3 py-2.5 text-right font-semibold text-slate-700">{pct(a.incomingAnswered)}</td>
                   <td className="px-3 py-2.5 text-right text-red-600">{n(a.incomingUnanswered)}</td>
+                  <td className="px-3 py-2.5 text-right font-semibold text-slate-800">{n(a.incomingAnswered + a.incomingUnanswered)}</td>
                   <td className="px-3 py-2.5 text-right text-emerald-700">{n(a.outgoingConnected)}</td>
                   <td className="px-3 py-2.5 text-right text-red-600">{n(a.outgoingNotConnected)}</td>
+                  <td className="px-3 py-2.5 text-right font-semibold text-slate-800">{n(a.outgoingConnected + a.outgoingNotConnected)}</td>
                   <td className="px-3 py-2.5 text-right text-slate-700">{formatDuration(a.talkSec)}</td>
                 </tr>
               ))}
@@ -407,18 +416,24 @@ const SummaryPanel: React.FC = () => {
               <tr className="border-t border-amber-200 bg-amber-50/70">
                 <td className="px-3 py-2.5 font-semibold text-amber-800">Not connected to any agent</td>
                 <td className="px-3 py-2.5 text-right text-emerald-700">{n(un.incomingAnswered)}</td>
+                <td className="px-3 py-2.5 text-right text-slate-400">-</td>
                 <td className="px-3 py-2.5 text-right font-semibold text-red-700">{n(un.incomingUnanswered)}</td>
+                <td className="px-3 py-2.5 text-right font-semibold text-slate-800">{n(un.incomingAnswered + un.incomingUnanswered)}</td>
                 <td className="px-3 py-2.5 text-right text-emerald-700">{n(un.outgoingConnected)}</td>
                 <td className="px-3 py-2.5 text-right text-red-600">{n(un.outgoingNotConnected)}</td>
+                <td className="px-3 py-2.5 text-right font-semibold text-slate-800">{n(un.outgoingConnected + un.outgoingNotConnected)}</td>
                 <td className="px-3 py-2.5 text-right text-slate-700">{formatDuration(un.talkSec)}</td>
               </tr>
               {/* total = unique calls, same numbers as the cards */}
               <tr className="border-t-2 border-slate-300 bg-slate-100 font-bold text-slate-900">
                 <td className="px-3 py-2.5">Total</td>
                 <td className="px-3 py-2.5 text-right">{n(t.incomingConnected)}</td>
+                <td className="px-3 py-2.5 text-right">{answeredSum > 0 ? "100%" : "-"}</td>
                 <td className="px-3 py-2.5 text-right">{n(unanswered)}</td>
+                <td className="px-3 py-2.5 text-right">{n(t.incomingConnected + unanswered)}</td>
                 <td className="px-3 py-2.5 text-right">{n(t.outgoingConnected)}</td>
                 <td className="px-3 py-2.5 text-right">{n(t.outgoingNotConnected)}</td>
+                <td className="px-3 py-2.5 text-right">{n(t.outgoingConnected + t.outgoingNotConnected)}</td>
                 <td className="px-3 py-2.5 text-right">{formatDuration(t.talkSec)}</td>
               </tr>
             </tbody>

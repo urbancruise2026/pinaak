@@ -10,6 +10,7 @@ import IvrCallPopup from "@/features/ivr-calls/components/IvrCallPopup";
 import BreakAlertPopup from "@/features/ivr-calls/components/BreakAlertPopup";
 import BreakNoticePopup from "@/features/ivr-calls/components/BreakNoticePopup";
 import LiveCallsPanel from "@/features/ivr-calls/components/LiveCallsPanel";
+import MissedReminderPopup from "@/features/ivr-calls/components/MissedReminderPopup";
 
 
 const geistSans = Geist({
@@ -46,6 +47,7 @@ export default function RootLayout({
             <LiveCallsPanel />
             <BreakAlertPopup />
             <BreakNoticePopup />
+            <MissedReminderPopup />
             </SocketProvider>
 
           <ToastContainer

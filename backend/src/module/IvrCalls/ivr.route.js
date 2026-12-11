@@ -16,6 +16,7 @@ router.get("/summary", requireFull, c.getSummary);
 
 // Missed calls (status is automatic; manual override kept)
 router.get("/missed", c.getMissedCalls);
+router.get("/missed/reminder", c.getMissedReminder);
 router.patch("/missed/:uid/status", c.updateMissedStatus);
 router.post("/missed/:uid/attempt", c.addMissedAttempt);
 router.get("/missed/:uid/attempts", c.getMissedAttempts);
