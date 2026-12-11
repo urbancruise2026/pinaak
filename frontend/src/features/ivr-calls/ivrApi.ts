@@ -6,6 +6,7 @@ import type {
   BreakPreview,
   LiveStatus,
   TeamBreakNotice,
+  MissedReminder,
   CallSort,
   AgentsResult,
   AttemptRow,
@@ -157,6 +158,11 @@ export const getBreakPreview = async (agentId?: number): Promise<BreakPreview> =
 
 export const getTeamBreakNotice = async (): Promise<TeamBreakNotice> => {
   const { data } = await axiosInstance.get<ApiResponse<TeamBreakNotice>>("/ivr/breaks/team");
+  return data.data;
+};
+
+export const getMissedReminder = async (): Promise<MissedReminder> => {
+  const { data } = await axiosInstance.get<ApiResponse<MissedReminder>>("/ivr/missed/reminder");
   return data.data;
 };
 

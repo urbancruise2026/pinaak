@@ -1,4 +1,5 @@
-import { findContactByPhone, getAgentByPhone, listAgents } from "./ivr.model.js";
+import { findContactByPhone, getAgentByPhone, getAllOpenBreaks, listAgents } from "./ivr.model.js";
+import { getUnavailable } from "./ivr.shiftinfo.js";
 import { getTeamBreaks } from "./ivr.breakrules.js";
 
 // Live call board for admins: who is ringing / on a call / on break / free.
@@ -74,6 +75,13 @@ export const getLiveStatus = async (nowStr) => {
   sweep();
   const [agents, team] = await Promise.all([listAgents(), getTeamBreaks(nowStr)]);
   const breakBy = new Map(team.map((b) => [b.agentId, b]));
+  // leave / week off / paused (Shift + HRMS), and "off duty" = break left open past shift end
+  const unavail = await getUnavailable(agents.filter((a) => a.isActive).map((a) => a.id), nowStr);
+  for (const ob of await getAllOpenBreaks()) {
+    if (ob.agentId && !breakBy.has(ob.agentId) && !unavail.has(ob.agentId)) {
+      unavail.set(ob.agentId, { kind: "offduty", label: "Off duty" });
+    }
+  }
 
   const callRows = [];
   for (const c of calls.values()) {
@@ -93,7 +101,7 @@ export const getLiveStatus = async (nowStr) => {
   }
   callRows.sort((a, b) => a.startedAt.localeCompare(b.startedAt));
 
-  const rank = { on_call: 0, calling: 1, ringing: 2, break: 3, free: 4 };
+  const rank = { on_call: 0, calling: 1, ringing: 2, break: 3, free: 4, unavailable: 5 };
   const rows = agents
     .filter((a) => a.isActive)
     .map((a) => {
@@ -109,12 +117,14 @@ export const getLiveStatus = async (nowStr) => {
         }
       }
       const brk = breakBy.get(a.id);
-      const state = aState ?? (brk ? "break" : "free");
+      const un = unavail.get(a.id) ?? null;
+      const state = aState ?? (un ? "unavailable" : brk ? "break" : "free");
       return {
         id: a.id,
         name: a.ivrName,
         state,
         call: mine ? { phone: mine.phone, name: mine.name, direction: mine.direction, since: mine.startedAt } : null,
+        unavailable: state === "unavailable" ? un : null,
         break: brk ? { startedAt: brk.startedAt, status: brk.status, message: brk.message } : null,
       };
     })
@@ -123,7 +133,7 @@ export const getLiveStatus = async (nowStr) => {
   const count = (s) => rows.filter((r) => r.state === s).length;
   return {
     at: nowStr,
-    counts: { onCall: count("on_call") + count("calling"), ringing: count("ringing"), onBreak: count("break"), free: count("free") },
+    counts: { onCall: count("on_call") + count("calling"), ringing: count("ringing"), onBreak: count("break"), free: count("free"), unavailable: count("unavailable") },
     agents: rows,
     calls: callRows,
   };

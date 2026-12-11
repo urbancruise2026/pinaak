@@ -1,4 +1,5 @@
 import { hrmsPool, pool } from "../../config/mySqlDB.js";
+import { countedMinutes, getShiftInfo } from "./ivr.shiftinfo.js";
 import { WORK_START, WORK_END, SUNDAY_START, SUNDAY_END } from "./ivr.constants.js";
 import { normalizePhone, nowIST } from "./ivr.utils.js";
 
@@ -1122,12 +1123,22 @@ export const getBreaks = async ({ from, to, agentId }, nowStr) => {
      ORDER BY b.started_at DESC`,
     params,
   );
-  return rows.map((r) => ({
-    ...r,
-    isOpen: Number(r.isOpen),
-    durationMin: Number(r.durationMin),
-    missedDuringBreak: Number(r.missedDuringBreak),
-  }));
+  // Only time inside the agent's shift counts (shift start + 10 min grace .. shift end).
+  // A break that is entirely off-shift (e.g. started after shift end, ended on return) is not shown.
+  const info = await getShiftInfo([...new Set(rows.map((r) => r.agentId).filter(Boolean))]);
+  const out = [];
+  for (const r of rows) {
+    const raw = Number(r.durationMin);
+    const counted = countedMinutes(info.get(r.agentId), r.startedAt, r.endedAt || nowStr);
+    if (raw > 0 && counted === 0) continue;
+    out.push({
+      ...r,
+      isOpen: Number(r.isOpen),
+      durationMin: counted,
+      missedDuringBreak: Number(r.missedDuringBreak),
+    });
+  }
+  return out;
 };
 
 // Departments = the IVR route / department name MyOperator reports per call.
