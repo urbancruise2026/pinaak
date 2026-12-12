@@ -1,17 +1,138 @@
 import { hrmsPool, pool } from "../../config/mySqlDB.js";
 
-/**
- * Insert only NEW follow-ups.
- *
- * Agar same:
- *   leads_id
- *   adviser_id
- *   followup_date
- *   remark
- *
- * already database mein exist karta hai,
- * to usko dobara insert nahi karega.
- */
+// /**
+//  * Insert only NEW follow-ups.
+//  *
+//  * Agar same:
+//  *   leads_id
+//  *   adviser_id
+//  *   followup_date
+//  *   remark
+//  *
+//  * already database mein exist karta hai,
+//  * to usko dobara insert nahi karega.
+//  */
+// export const insertMultipleLeadFollowups = async (followupsArray) => {
+//   if (!Array.isArray(followupsArray) || followupsArray.length === 0) {
+//     return null;
+//   }
+
+//   const connection = await pool.getConnection();
+
+//   try {
+//     await connection.beginTransaction();
+
+//     const insertedRows = [];
+//     const skippedRows = [];
+
+//     for (const f of followupsArray) {
+//       if (!f.leads_id) {
+//         continue;
+//       }
+
+//       const leadsId = f.leads_id;
+//       const adviserId = f.adviser_id || null;
+//       const followupDate = f.followup_date || null;
+//       const remark = f.remark ? String(f.remark).trim() : "";
+
+//       // Required data validation
+//       if (!followupDate && !remark) {
+//         continue;
+//       }
+
+//       /**
+//        * Check whether exactly same follow-up already exists.
+//        */
+//       const [existingRows] = await connection.query(
+//         `
+//         SELECT id
+//         FROM lead_followups
+//         WHERE leads_id = ?
+//           AND (
+//             adviser_id = ?
+//             OR (adviser_id IS NULL AND ? IS NULL)
+//           )
+//           AND followup_date = ?
+//           AND TRIM(COALESCE(remark, '')) = ?
+//         LIMIT 1
+//         `,
+//         [leadsId, adviserId, adviserId, followupDate, remark],
+//       );
+
+//       /**
+//        * Already exists
+//        * => DO NOT INSERT AGAIN
+//        */
+//       if (existingRows.length > 0) {
+//         skippedRows.push({
+//           id: existingRows[0].id,
+//           leads_id: leadsId,
+//           followup_date: followupDate,
+//           remark,
+//           reason: "Already exists",
+//         });
+
+//         continue;
+//       }
+
+//       /**
+//        * New follow-up
+//        * => INSERT
+//        */
+//       const [result] = await connection.query(
+//         `
+//         INSERT INTO lead_followups
+//         (
+//           leads_id,
+//           adviser_id,
+//           followup_date,
+//           remark
+//         )
+//         VALUES (?, ?, ?, ?)
+//         `,
+//         [leadsId, adviserId, followupDate, remark],
+//       );
+
+//       insertedRows.push({
+//         id: result.insertId,
+//         leads_id: leadsId,
+//         adviser_id: adviserId,
+//         followup_date: followupDate,
+//         remark,
+//       });
+//     }
+
+//     await connection.commit();
+
+//     return {
+//       insertedCount: insertedRows.length,
+//       skippedCount: skippedRows.length,
+//       insertedRows,
+//       skippedRows,
+//     };
+//   } catch (error) {
+//     await connection.rollback();
+//     throw error;
+//   } finally {
+//     connection.release();
+//   }
+// };
+
+// "2026-12-13T17:42" / "2026-12-13 17:42:00" / ISO-with-Z  ->  "2026-12-13 17:42:00"
+const normalizeDateTime = (value) => {
+  if (!value) return null;
+  const s = String(value)
+    .trim()
+    .replace("T", " ")
+    .replace(/\.\d+Z?$/, "")
+    .replace(/Z$/, "");
+  const parts = s.split(" ");
+  if (parts.length === 1) return `${parts[0]} 00:00:00`;
+  const time = parts[1].split(":");
+  while (time.length < 3) time.push("00");
+  return `${parts[0]} ${time.slice(0, 3).join(":")}`;
+};
+
 export const insertMultipleLeadFollowups = async (followupsArray) => {
   if (!Array.isArray(followupsArray) || followupsArray.length === 0) {
     return null;
@@ -26,43 +147,27 @@ export const insertMultipleLeadFollowups = async (followupsArray) => {
     const skippedRows = [];
 
     for (const f of followupsArray) {
-      if (!f.leads_id) {
-        continue;
-      }
+      if (!f.leads_id) continue;
 
       const leadsId = f.leads_id;
       const adviserId = f.adviser_id || null;
-      const followupDate = f.followup_date || null;
+      const followupDate = normalizeDateTime(f.followup_date);
       const remark = f.remark ? String(f.remark).trim() : "";
 
-      // Required data validation
-      if (!followupDate && !remark) {
-        continue;
-      }
+      if (!followupDate) continue; // date ke bina follow-up nahi
 
-      /**
-       * Check whether exactly same follow-up already exists.
-       */
       const [existingRows] = await connection.query(
         `
         SELECT id
         FROM lead_followups
         WHERE leads_id = ?
-          AND (
-            adviser_id = ?
-            OR (adviser_id IS NULL AND ? IS NULL)
-          )
-          AND followup_date = ?
+          AND DATE_FORMAT(followup_date, '%Y-%m-%d %H:%i:%s') = ?
           AND TRIM(COALESCE(remark, '')) = ?
         LIMIT 1
         `,
-        [leadsId, adviserId, adviserId, followupDate, remark],
+        [leadsId, followupDate, remark],
       );
 
-      /**
-       * Already exists
-       * => DO NOT INSERT AGAIN
-       */
       if (existingRows.length > 0) {
         skippedRows.push({
           id: existingRows[0].id,
@@ -71,25 +176,12 @@ export const insertMultipleLeadFollowups = async (followupsArray) => {
           remark,
           reason: "Already exists",
         });
-
         continue;
       }
 
-      /**
-       * New follow-up
-       * => INSERT
-       */
       const [result] = await connection.query(
-        `
-        INSERT INTO lead_followups
-        (
-          leads_id,
-          adviser_id,
-          followup_date,
-          remark
-        )
-        VALUES (?, ?, ?, ?)
-        `,
+        `INSERT INTO lead_followups (leads_id, adviser_id, followup_date, remark)
+         VALUES (?, ?, ?, ?)`,
         [leadsId, adviserId, followupDate, remark],
       );
 
