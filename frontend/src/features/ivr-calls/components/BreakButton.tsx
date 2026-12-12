@@ -106,6 +106,10 @@ const BreakButton: React.FC<{ onChanged: () => void }> = ({ onChanged }) => {
     }
   };
   const end = () => run(() => dispatch(endMyBreak(agent.id)).unwrap(), `${agent.name} is back`);
+  // After shift end: no preview / warning, just record the end of the shift.
+  const endShift = () =>
+    run(() => dispatch(startMyBreak({ agentId: agent.id, endShift: true })).unwrap(), `${agent.name} ended the shift`);
+  const startShift = () => run(() => dispatch(endMyBreak(agent.id)).unwrap(), `${agent.name} started the shift`);
 
   return (
     <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-white px-3 py-1.5">
@@ -119,7 +123,7 @@ const BreakButton: React.FC<{ onChanged: () => void }> = ({ onChanged }) => {
           {me.agents.map((a) => (
             <option key={a.id} value={a.id}>
               {a.name}
-              {a.openBreak ? " (on break)" : ""}
+              {a.shiftEnded ? " (shift ended)" : a.openBreak ? " (on break)" : ""}
             </option>
           ))}
         </select>
@@ -127,7 +131,22 @@ const BreakButton: React.FC<{ onChanged: () => void }> = ({ onChanged }) => {
         <span className="text-sm font-semibold text-gray-700">{agent.name}</span>
       )}
 
-      {open ? (
+      {agent.shiftEnded ? (
+        <>
+          <span className="rounded-full border border-slate-300 bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700">
+            Shift ended{agent.shiftEndedAt ? ` at ${splitDateTime(agent.shiftEndedAt).time}` : ""}
+            {agent.weekOffToday ? " (week off today)" : ""}
+          </span>
+          <button
+            type="button"
+            onClick={startShift}
+            disabled={loading.action}
+            className="rounded bg-green-600 px-3 py-1 text-sm font-semibold text-white disabled:opacity-50"
+          >
+            Start shift
+          </button>
+        </>
+      ) : open ? (
         <>
           <span
             title={open.info?.message}
@@ -145,6 +164,20 @@ const BreakButton: React.FC<{ onChanged: () => void }> = ({ onChanged }) => {
             className="rounded bg-green-600 px-3 py-1 text-sm font-semibold text-white disabled:opacity-50"
           >
             End break
+          </button>
+        </>
+      ) : agent.afterShift ? (
+        <>
+          <span className="rounded-full border border-slate-300 bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700">
+            Your shift is over
+          </span>
+          <button
+            type="button"
+            onClick={endShift}
+            disabled={loading.action}
+            className="rounded bg-slate-700 px-3 py-1 text-sm font-semibold text-white disabled:opacity-50"
+          >
+            End shift
           </button>
         </>
       ) : (

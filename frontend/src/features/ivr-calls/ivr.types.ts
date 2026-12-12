@@ -262,6 +262,10 @@ export interface MyBreakAgent {
   name: string;
   linked: boolean; // has a MyOperator user id
   openBreak: OpenBreak | null;
+  shiftEnded?: boolean; // pressed End shift, waiting for Start shift
+  shiftEndedAt?: string | null;
+  afterShift?: boolean; // after shift end: button is "End shift"
+  weekOffToday?: boolean;
 }
 
 export interface MyBreakState {
@@ -272,6 +276,7 @@ export interface MyBreakState {
 }
 
 export interface BreakActionResult {
+  kind?: "break" | "shift_end" | "shift_start";
   crowd?: BreakAlert | null;
   agent: string;
   moState: string | null;
@@ -384,6 +389,7 @@ export interface TeamBreakNotice {
   count: number;
   level: "none" | "orange" | "red";
   breaks: TeamBreak[];
+  offDuty?: { breakId: number; agentId: number; agentName: string; startedAt: string }[];
 }
 
 export interface MissedReminder {

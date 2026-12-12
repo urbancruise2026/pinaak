@@ -15,7 +15,7 @@ import { isValidDate, nowIST, todayIST, toInt } from "./ivr.utils.js";
 import { accessLevel, canManage } from "./ivr.access.js";
 import { listWebhookEvents } from "./ivr.webhook.js";
 import { getLiveStatus } from "./ivr.live.js";
-import { getTeamBreaks, levelFor } from "./ivr.breakrules.js";
+import { getOffDuty, getTeamBreaks, levelFor } from "./ivr.breakrules.js";
 import { getAgentsWithPurposeNow, getUnavailable } from "./ivr.shiftinfo.js";
 import { learnAgentPhonesFromStoredEvents } from "./ivr.model.js";
 import {
@@ -199,8 +199,9 @@ export const startMyBreak = asyncHandler(async (req, res) => {
     agentId: req.body?.agentId,
     reason,
     isManager: canManage(req.user),
+    endShift: req.body?.endShift === true,
   });
-  res.status(201).json(new ApiResponse(201, result, result.warning || "Break started"));
+  res.status(201).json(new ApiResponse(201, result, result.warning || (result.kind === "shift_end" ? "Shift ended" : "Break started")));
 });
 
 export const endMyBreak = asyncHandler(async (req, res) => {
@@ -371,7 +372,8 @@ export const clickToCall = asyncHandler(async (req, res) => {
 export const getTeamBreakNotice = asyncHandler(async (req, res) => {
   const now = nowIST();
   const breaks = await getTeamBreaks(now);
-  res.json(new ApiResponse(200, { at: now, count: breaks.length, level: levelFor(breaks.length), breaks }, "Team breaks"));
+  const offDuty = await getOffDuty(); // pressed End shift
+  res.json(new ApiResponse(200, { at: now, count: breaks.length, level: levelFor(breaks.length), breaks, offDuty }, "Team breaks"));
 });
 
 // Missed-call reminder for the agents the Shift module assigns to "today_missed".

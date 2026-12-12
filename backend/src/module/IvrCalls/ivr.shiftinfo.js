@@ -3,6 +3,10 @@ import { hrmsPool, pool } from "../../config/mySqlDB.js";
 // Shift-module data used by the live panel, break panel, break rules and
 // missed-call reminders. All times are IST wall-clock strings "YYYY-MM-DD HH:MM:SS".
 
+// Stored in ivr_breaks.reason for an "End shift" press (no schema change needed)
+export const SHIFT_END_MARK = "[END_SHIFT]";
+export const isShiftEndRow = (row) => String(row?.reason ?? "") === SHIFT_END_MARK;
+
 export const GRACE_MIN = 10; // after shift start: late return up to 10 min is ignored
 
 const toMin = (hhmm) => {
@@ -162,3 +166,13 @@ export const getAgentsWithPurposeNow = async (purpose, nowStr) => {
     return [];
   }
 };
+
+// Is "now" after today's shift end (so the agent may press End shift)?
+// No shift set, or no shift today (week off) -> false.
+export const isAfterShiftEnd = (info, nowStr) => {
+  const w = windowOn(info, String(nowStr).slice(0, 10));
+  if (!w) return false;
+  return epochMin(nowStr) > w.to;
+};
+
+export const isWeekOffToday = (info, nowStr) => Boolean(info && info.weekOff.includes(dowOf(String(nowStr).slice(0, 10))));

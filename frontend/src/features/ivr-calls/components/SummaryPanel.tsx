@@ -6,6 +6,10 @@ import { formatDuration } from "../ivr.utils";
 import { Empty, TH, TableShell, useIvrState } from "./shared";
 
 const n = (v: number) => Number(v || 0).toLocaleString("en-IN");
+// Light share next to a number: "3 27%" (whole percent, no decimals)
+const Share: React.FC<{ v: number; sum: number }> = ({ v, sum }) =>
+  sum > 0 ? <span className="ml-1 text-[11px] font-medium text-slate-400">{Math.round((v / sum) * 100)}%</span> : null;
+
 const pct = (part: number, whole: number) => (whole > 0 ? `${Math.round((part / whole) * 100)}%` : "0%");
 
 // Decorative wave in the corner of a tile (not real data).
@@ -176,7 +180,7 @@ const SummaryPanel: React.FC = () => {
   const unanswered = Math.max(0, t.incoming - t.incomingConnected);
   // Incoming % = this agent's answered calls / answered calls of all agents (rows above, not the unassigned row)
   const answeredSum = summary.agents.reduce((x, a) => x + a.incomingAnswered, 0);
-  const pct = (v: number) => (answeredSum > 0 ? `${((v / answeredSum) * 100).toFixed(2)}%` : "-");
+  const outConnectedSum = summary.agents.reduce((x, a) => x + a.outgoingConnected, 0);
   const un = summary.unassigned ?? {
     incomingAnswered: 0,
     incomingUnanswered: 0,
@@ -313,13 +317,16 @@ const SummaryPanel: React.FC = () => {
             {(summary.unansweredByDepartment ?? []).length > 0 && (
               <div className="mt-3 border-t border-slate-200 pt-2.5">
                 <p className="mb-1.5 text-[11px] font-semibold text-slate-600">Unanswered by department</p>
-                <div className="max-h-44 space-y-1 overflow-y-auto pr-1">
+                <div className="grid max-h-56 grid-cols-1 gap-1.5 overflow-y-auto pr-1 sm:grid-cols-2">
                   {summary.unansweredByDepartment.map((d) => (
                     <div
                       key={d.department}
-                      className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs"
+                      className="flex min-w-0 flex-col gap-1 rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs"
                     >
-                      <span className="min-w-0 truncate font-semibold text-slate-800">{d.department}</span>
+                      <span className="flex items-center justify-between gap-2">
+                        <span className="min-w-0 truncate font-semibold text-slate-800">{d.department}</span>
+                        <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 font-bold text-slate-800">{n(d.total)}</span>
+                      </span>
                       <span className="flex flex-wrap items-center gap-1.5">
                         <span className="rounded bg-blue-50 px-1.5 py-0.5 text-blue-700">
                           Dropped in IVR <b>{n(d.droppedInIvr)}</b>
@@ -330,7 +337,6 @@ const SummaryPanel: React.FC = () => {
                         <span className="rounded bg-violet-50 px-1.5 py-0.5 text-violet-700">
                           Voicemail <b>{n(d.voicemail)}</b>
                         </span>
-                        <span className="rounded bg-slate-100 px-1.5 py-0.5 font-bold text-slate-800">{n(d.total)}</span>
                       </span>
                     </div>
                   ))}
@@ -384,12 +390,11 @@ const SummaryPanel: React.FC = () => {
           </p>
         </div>
         <TableShell>
-          <table className="w-full min-w-[820px] text-sm">
+          <table className="w-full min-w-[720px] text-sm">
             <thead>
               <tr>
                 <TH>Agent</TH>
                 <TH right>Incoming answered</TH>
-                <TH right>Incoming %</TH>
                 <TH right>Incoming unanswered</TH>
                 <TH right>Incoming total</TH>
                 <TH right>Outgoing connected</TH>
@@ -402,11 +407,14 @@ const SummaryPanel: React.FC = () => {
               {summary.agents.map((a) => (
                 <tr key={a.agentName} className="border-t border-slate-100 hover:bg-slate-50">
                   <td className="px-3 py-2.5 font-semibold text-slate-800">{a.agentName}</td>
-                  <td className="px-3 py-2.5 text-right text-emerald-700">{n(a.incomingAnswered)}</td>
-                  <td className="px-3 py-2.5 text-right font-semibold text-slate-700">{pct(a.incomingAnswered)}</td>
+                  <td className="px-3 py-2.5 text-right text-emerald-700">
+                    {n(a.incomingAnswered)} <Share v={a.incomingAnswered} sum={answeredSum} />
+                  </td>
                   <td className="px-3 py-2.5 text-right text-red-600">{n(a.incomingUnanswered)}</td>
                   <td className="px-3 py-2.5 text-right font-semibold text-slate-800">{n(a.incomingAnswered + a.incomingUnanswered)}</td>
-                  <td className="px-3 py-2.5 text-right text-emerald-700">{n(a.outgoingConnected)}</td>
+                  <td className="px-3 py-2.5 text-right text-emerald-700">
+                    {n(a.outgoingConnected)} <Share v={a.outgoingConnected} sum={outConnectedSum} />
+                  </td>
                   <td className="px-3 py-2.5 text-right text-red-600">{n(a.outgoingNotConnected)}</td>
                   <td className="px-3 py-2.5 text-right font-semibold text-slate-800">{n(a.outgoingConnected + a.outgoingNotConnected)}</td>
                   <td className="px-3 py-2.5 text-right text-slate-700">{formatDuration(a.talkSec)}</td>
@@ -416,7 +424,6 @@ const SummaryPanel: React.FC = () => {
               <tr className="border-t border-amber-200 bg-amber-50/70">
                 <td className="px-3 py-2.5 font-semibold text-amber-800">Not connected to any agent</td>
                 <td className="px-3 py-2.5 text-right text-emerald-700">{n(un.incomingAnswered)}</td>
-                <td className="px-3 py-2.5 text-right text-slate-400">-</td>
                 <td className="px-3 py-2.5 text-right font-semibold text-red-700">{n(un.incomingUnanswered)}</td>
                 <td className="px-3 py-2.5 text-right font-semibold text-slate-800">{n(un.incomingAnswered + un.incomingUnanswered)}</td>
                 <td className="px-3 py-2.5 text-right text-emerald-700">{n(un.outgoingConnected)}</td>
@@ -428,7 +435,6 @@ const SummaryPanel: React.FC = () => {
               <tr className="border-t-2 border-slate-300 bg-slate-100 font-bold text-slate-900">
                 <td className="px-3 py-2.5">Total</td>
                 <td className="px-3 py-2.5 text-right">{n(t.incomingConnected)}</td>
-                <td className="px-3 py-2.5 text-right">{answeredSum > 0 ? "100%" : "-"}</td>
                 <td className="px-3 py-2.5 text-right">{n(unanswered)}</td>
                 <td className="px-3 py-2.5 text-right">{n(t.incomingConnected + unanswered)}</td>
                 <td className="px-3 py-2.5 text-right">{n(t.outgoingConnected)}</td>

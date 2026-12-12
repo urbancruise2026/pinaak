@@ -1,5 +1,5 @@
 import { hrmsPool, pool } from "../../config/mySqlDB.js";
-import { countedMinutes, getShiftInfo } from "./ivr.shiftinfo.js";
+import { countedMinutes, getShiftInfo, isShiftEndRow } from "./ivr.shiftinfo.js";
 import { WORK_START, WORK_END, SUNDAY_START, SUNDAY_END } from "./ivr.constants.js";
 import { normalizePhone, nowIST } from "./ivr.utils.js";
 
@@ -1128,6 +1128,7 @@ export const getBreaks = async ({ from, to, agentId }, nowStr) => {
   const info = await getShiftInfo([...new Set(rows.map((r) => r.agentId).filter(Boolean))]);
   const out = [];
   for (const r of rows) {
+    if (isShiftEndRow(r)) continue; // End shift presses are not breaks
     const raw = Number(r.durationMin);
     const counted = countedMinutes(info.get(r.agentId), r.startedAt, r.endedAt || nowStr);
     if (raw > 0 && counted === 0) continue;
