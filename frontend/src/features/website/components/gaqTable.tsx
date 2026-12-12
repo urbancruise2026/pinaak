@@ -55,12 +55,17 @@ const DetailRow: React.FC<{
 // 🆕 City filter options — single source of truth for buttons + dropdown
 const CITY_OPTIONS = [
   { label: "All", value: "all" },
-  { label: "Mumbai", value: "mumbai" },
-  { label: "Delhi", value: "delhi" },
-  { label: "Pune", value: "pune" },
-  { label: "Gurugram", value: "gurugram" },
   { label: "All India", value: "india" },
 ];
+
+// Aaj ki date (local) "YYYY-MM-DD" format me
+const getToday = () => {
+  const d = new Date();
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, "0");
+  const dd = String(d.getDate()).padStart(2, "0");
+  return `${yyyy}-${mm}-${dd}`;
+};
 
 const TripBookingsTable: React.FC = () => {
   const dispatch = useDispatch<AppDispatch>();
@@ -73,6 +78,9 @@ const TripBookingsTable: React.FC = () => {
   const [currentPage, setCurrentPage] = useState(1);
   // City filter state: "all" | "mumbai" | "delhi" | "pune" | "gurugram" | "india"
   const [cityFilter, setCityFilter] = useState("all");
+  // 🆕 Date filter state: "all" | "YYYY-MM-DD"
+  // (default aaj ki date chahiye to useState(getToday()) kar do)
+  const [dateFilter, setDateFilter] = useState("all");
 
   // Currently selected booking for the "View" modal (null = modal closed)
   const [viewItem, setViewItem] = useState<TripBooking | null>(null);
@@ -80,8 +88,8 @@ const TripBookingsTable: React.FC = () => {
   const rowsPerPage = 10;
 
   useEffect(() => {
-    dispatch(getTripBookingsThunk(cityFilter));
-  }, [dispatch, cityFilter]);
+    dispatch(getTripBookingsThunk({ city: cityFilter, date: dateFilter }));
+  }, [dispatch, cityFilter, dateFilter]);
 
   const handleRead = async (id: number) => {
     try {
@@ -91,7 +99,8 @@ const TripBookingsTable: React.FC = () => {
     }
   };
 
-  const handleRefresh = () => dispatch(getTripBookingsThunk(cityFilter));
+  const handleRefresh = () =>
+    dispatch(getTripBookingsThunk({ city: cityFilter, date: dateFilter }));
 
   const filtered = (list ?? []).filter((item) => {
     const q = search.toLowerCase();
@@ -119,6 +128,11 @@ const TripBookingsTable: React.FC = () => {
 
   const handleCityFilterChange = (value: string) => {
     setCityFilter(value);
+    setCurrentPage(1);
+  };
+
+  const handleDateFilterChange = (value: string) => {
+    setDateFilter(value || "all");
     setCurrentPage(1);
   };
 
@@ -190,7 +204,7 @@ const TripBookingsTable: React.FC = () => {
 
       {/* Main card */}
       <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
-        {/* Search + City Filter bar */}
+        {/* Search + City Filter + Date Filter bar */}
         <div className="p-4 border-b border-slate-200 flex items-center gap-3 flex-wrap">
           <div className="relative flex-1 max-w-sm">
             <svg
@@ -247,6 +261,37 @@ const TripBookingsTable: React.FC = () => {
               </option>
             ))}
           </select>
+
+          {/* 🆕 Date Filter */}
+          <div className="flex items-center gap-2">
+            <input
+              type="date"
+              value={dateFilter === "all" ? "" : dateFilter}
+              max={getToday()}
+              onChange={(e) => handleDateFilterChange(e.target.value)}
+              className="px-3 py-2 text-sm rounded-xl bg-slate-50 border border-slate-200 text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500/30"
+            />
+            <button
+              onClick={() => handleDateFilterChange(getToday())}
+              className={`px-4 py-2 rounded-lg text-sm font-medium transition ${
+                dateFilter === getToday()
+                  ? "bg-blue-600 text-white"
+                  : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+              }`}
+            >
+              Today
+            </button>
+            <button
+              onClick={() => handleDateFilterChange("all")}
+              className={`px-4 py-2 rounded-lg text-sm font-medium transition ${
+                dateFilter === "all"
+                  ? "bg-blue-600 text-white"
+                  : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+              }`}
+            >
+              All Dates
+            </button>
+          </div>
 
           <span className="text-sm text-slate-400 hidden sm:block ml-auto">
             {filtered.length} result{filtered.length !== 1 ? "s" : ""}
@@ -359,7 +404,7 @@ const TripBookingsTable: React.FC = () => {
                         No entries found
                       </p>
                       <p className="text-xs text-slate-400">
-                        Try adjusting your search
+                        Try adjusting your search, city or date filter
                       </p>
                     </div>
                   </td>

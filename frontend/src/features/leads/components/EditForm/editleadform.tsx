@@ -40,10 +40,7 @@ import {
   CATEGORY_OPTIONS,
   DEFAULT_VALUES,
 } from "../../types/Editleads/editleaddata";
-import {
-  leadSchema,
-  LeadFormData,
-} from "../../types/Editleads/editleadschema";
+import { leadSchema, LeadFormData } from "../../types/Editleads/editleadschema";
 import {
   calculateDays,
   calculateTotalBaggage,
@@ -52,6 +49,16 @@ import {
   calculateTotalVehicles,
 } from "../../types/Editleads/editleadcalculations";
 import FormPageHeader from "@/components/ui/PageHeader/FormPageHeader";
+
+// Customer Type options for a category (handles "Travel Agent" / "Agent" key)
+const getTypeOptions = (category?: string): string[] => {
+  if (!category) return [];
+  const map = CATEGORY_OPTIONS as unknown as Record<string, string[]>;
+  if (map[category]) return map[category];
+  if (category === "Travel Agent" && map["Agent"]) return map["Agent"];
+  if (category === "Agent" && map["Travel Agent"]) return map["Travel Agent"];
+  return [];
+};
 
 const EditLeadForm: React.FC<{
   initialData: LeadRecord;
@@ -112,7 +119,7 @@ const EditLeadForm: React.FC<{
   const mediumbaggage = watch("mediumbaggage");
   const largebaggage = watch("largebaggage");
   const airportbaggage = watch("airportbaggage");
-  const customerType = watch("customerType");
+  const customerType = watch("customerType") ?? "";
   const serviceType = watch("serviceType");
   const customerCity = watch("customerCity");
   const vehicles = watch("vehicles");
@@ -123,6 +130,14 @@ const EditLeadForm: React.FC<{
   const vehicle3Quantity = watch("vehicle3Quantity");
 
   const isIndia = selectedCountry === "India";
+  const typeOptions = getTypeOptions(customerType);
+  const showCompanyName = !!customerType && customerType !== "Personal";
+
+  // Register category fields once (values are driven by watch + setValue)
+  useEffect(() => {
+    register("customerType");
+    register("customerCategoryType");
+  }, [register]);
 
   useEffect(() => {
     dispatch(getCountriesThunk());
@@ -202,7 +217,12 @@ const EditLeadForm: React.FC<{
 
     const mapped = mapInitialDataToForm(initialData);
 
-    setFormData(mapped.formData);
+    // "C" was an old placeholder for Personal customers -> treat as empty
+    setFormData({
+      ...mapped.formData,
+      companyName:
+        mapped.formData.companyName === "C" ? "" : mapped.formData.companyName,
+    });
     setAlternateCountryCode(mapped.alternateCountryCode ?? "+91");
     setCustomerCategoryTypeValue(mapped.customerCategoryTypeValue ?? "");
     setItineraryList(mapped.itineraryList ?? []);
@@ -258,6 +278,24 @@ const EditLeadForm: React.FC<{
     setFormData((prev) => ({ ...prev, [name]: value }));
   };
 
+  const handleCategorySelect = (e: React.ChangeEvent<HTMLSelectElement>) => {
+    const value = e.target.value;
+    setValue("customerType", value, {
+      shouldValidate: true,
+      shouldDirty: true,
+      shouldTouch: true,
+    });
+    // category changed -> old customer type is no longer valid
+    setCustomerCategoryTypeValue("");
+    setValue("customerCategoryType", "", { shouldDirty: true });
+  };
+
+  const handleTypeSelect = (e: React.ChangeEvent<HTMLSelectElement>) => {
+    const value = e.target.value;
+    setValue("customerCategoryType", value, { shouldDirty: true });
+    setCustomerCategoryTypeValue(value);
+  };
+
   const handleCountryChange = (country: string) => {
     setSelectedCountry(country);
     setValue("customerCity", "");
@@ -309,10 +347,26 @@ const EditLeadForm: React.FC<{
       return;
     }
     setIsSubmitting(true);
+
+    // Personal customers have no company name
+    const submitFormData = {
+      ...formData,
+      companyName:
+        data.customerType === "Personal" || formData.companyName === "C"
+          ? ""
+          : formData.companyName,
+    };
+
     const payload = {
-  ...prepareLeadPayload(data, formData, itineraryList, alternateCountryCode, initialData),
-  city_id: data.city_id,
-};
+      ...prepareLeadPayload(
+        data,
+        submitFormData,
+        itineraryList,
+        alternateCountryCode,
+        initialData,
+      ),
+      city_id: data.city_id,
+    };
 
     try {
       await dispatch(
@@ -393,7 +447,6 @@ const EditLeadForm: React.FC<{
         </div>
       )}
 
-      {/* Header */}
       {/* Header */}
       <div className="sticky top-0 z-30">
         <div className="relative">
@@ -692,46 +745,16 @@ const EditLeadForm: React.FC<{
                 </div>
               </div>
 
-              {/* Company Name */}
-              <div>
-                <label className="block text-md font-extrabold text-gray-700 mb-1">
-                  Company Name
-                </label>
-                <div className="relative">
-                  <input
-                    name="companyName"
-                    value={
-                      formData.companyName === "C" ? "" : formData.companyName
-                    }
-                    onChange={handleFieldChange}
-                    placeholder="Enter company name"
-                    disabled={customerType === "Personal"}
-                    className={`w-full py-2 border px-12 border-gray-300 rounded-md ${customerType === "Personal" ? "bg-gray-100 cursor-not-allowed" : "bg-white"}`}
-                  />
-                  <FileText
-                    className="absolute left-3 top-1/2 -translate-y-1/2 text-green-600"
-                    size={20}
-                  />
-                </div>
-              </div>
-
-              {/* Customer Category */}
+              {/* Customer Category (controlled) */}
               <div>
                 <label className="block text-md font-extrabold text-gray-700 mb-1">
                   Customer Category <span className="text-red-500">*</span>
                 </label>
                 <div className="relative">
                   <select
-                    {...register("customerType")}
-                    onChange={(e) => {
-                      register("customerType").onChange(e);
-                      if (e.target.value === "Personal")
-                        setFormData((prev) => ({ ...prev, companyName: "C" }));
-                      else if (formData.companyName === "C")
-                        setFormData((prev) => ({ ...prev, companyName: "" }));
-                      setCustomerCategoryTypeValue("");
-                      setValue("customerCategoryType", "");
-                    }}
+                    name="customerType"
+                    value={customerType}
+                    onChange={handleCategorySelect}
                     className="w-full py-2 border bg-white px-12 border-gray-300 rounded-md"
                   >
                     <option value="">Select Customer Category</option>
@@ -751,28 +774,24 @@ const EditLeadForm: React.FC<{
                 )}
               </div>
 
-              {/* Customer Sub-type */}
+              {/* Customer Sub-type (controlled) */}
               <div>
                 <label className="block text-md font-extrabold text-gray-700 mb-1">
                   Customer Type
                 </label>
                 <div className="relative">
                   <select
-                    {...register("customerCategoryType")}
+                    name="customerCategoryType"
                     value={customerCategoryTypeValue}
-                    onChange={(e) => {
-                      register("customerCategoryType").onChange(e);
-                      setCustomerCategoryTypeValue(e.target.value);
-                    }}
+                    onChange={handleTypeSelect}
                     className="w-full py-2 border bg-white px-12 border-gray-300 rounded-md"
                   >
                     <option value="">Select Customer Type</option>
-                    {customerType &&
-                      CATEGORY_OPTIONS[customerType]?.map((item, idx) => (
-                        <option key={idx} value={item}>
-                          {item}
-                        </option>
-                      ))}
+                    {typeOptions.map((item) => (
+                      <option key={item} value={item}>
+                        {item}
+                      </option>
+                    ))}
                   </select>
                   <FileText
                     className="absolute left-3 top-1/2 -translate-y-1/2 text-green-600"
@@ -780,6 +799,30 @@ const EditLeadForm: React.FC<{
                   />
                 </div>
               </div>
+
+              {/* Company Name — only for Corporate / Agent */}
+              {showCompanyName && (
+                <div>
+                  <label className="block text-md font-extrabold text-gray-700 mb-1">
+                    Company Name
+                  </label>
+                  <div className="relative">
+                    <input
+                      name="companyName"
+                      value={
+                        formData.companyName === "C" ? "" : formData.companyName
+                      }
+                      onChange={handleFieldChange}
+                      placeholder="Enter company name"
+                      className="w-full py-2 border bg-white px-12 border-gray-300 rounded-md"
+                    />
+                    <FileText
+                      className="absolute left-3 top-1/2 -translate-y-1/2 text-green-600"
+                      size={20}
+                    />
+                  </div>
+                </div>
+              )}
 
               {/* Country */}
               <div>
@@ -819,10 +862,7 @@ const EditLeadForm: React.FC<{
                 )}
               </div>
 
-              {/* ── Customer City (India only) ────────────────────────────────────────────
-                  cities → fetchAllCities (stateSlice) se aata hai
-                  value: city.cityName (string) — fetchStatesByCity mein yahi pass hota hai
-              ─────────────────────────────────────────────────────────────────────────── */}
+              {/* Customer City (India only) */}
               {isIndia && (
                 <div>
                   <label className="block text-md font-extrabold text-gray-700 mb-1">
@@ -949,7 +989,7 @@ const EditLeadForm: React.FC<{
                       )}
                     </div>
 
-                    {/* Pickup City — travelcity (getAllCitiesThunk) se */}
+                    {/* Pickup City */}
                     <div className="w-full md:w-[20%]">
                       <label className="block mb-1 font-extrabold text-gray-700 text-md">
                         Pickup City <span className="text-red-500">*</span>
@@ -1072,7 +1112,7 @@ const EditLeadForm: React.FC<{
                       </div>
                     </div>
 
-                    {/* Drop City — travelcity se */}
+                    {/* Drop City */}
                     <div className="w-full md:w-[15%]">
                       <label className="block mb-1 font-extrabold text-gray-700 text-md">
                         Drop City <span className="text-red-500">*</span>
@@ -1577,11 +1617,11 @@ const EditLeadForm: React.FC<{
                 </label>
                 <div className="relative">
                   <textarea
-  {...register("followUps.0.followup_remark")}
-  rows={4}
-  placeholder="Enter follow up notes..."
-  className="w-full py-2 border bg-white px-12 border-gray-300 rounded-md resize-none"
-/>
+                    {...register("followUps.0.followup_remark")}
+                    rows={4}
+                    placeholder="Enter follow up notes..."
+                    className="w-full py-2 border bg-white px-12 border-gray-300 rounded-md resize-none"
+                  />
                   <FileText
                     className="absolute left-3 top-3 text-green-600"
                     size={20}

@@ -8,6 +8,10 @@ import {
   getRuleEntries,
   updateRuleEntry,
   deleteRuleEntry,
+  getRuleNotes,
+  createRuleNote,
+  updateRuleNote,
+
 } from "./rules.model.js";
 
 const getAdviserbyzones = asyncHandler(async (req, res) => {
@@ -38,8 +42,17 @@ const getAdviserbyzones = asyncHandler(async (req, res) => {
 });
 
 const createEntry = asyncHandler(async (req, res) => {
-  const { type, months, monthLeads, advisorId, shiftTiming, lead, overflow, overflowLead, maxLimit } =
-  req.body;
+  const {
+    type,
+    months,
+    monthLeads,
+    advisorId,
+    shiftTiming,
+    lead,
+    overflow,
+    overflowLead,
+    maxLimit,
+  } = req.body;
 
   if (!type || !advisorId || !Array.isArray(months) || months.length === 0) {
     throw new ApiError(400, "Required fields missing: type, advisorId, months");
@@ -52,9 +65,9 @@ const createEntry = asyncHandler(async (req, res) => {
     advisorId,
     shiftTiming,
     lead: lead || 0,
-overflow: overflow || "",
-overflowLead,
-maxLimit,
+    overflow: overflow || "",
+    overflowLead,
+    maxLimit,
   });
 
   return res
@@ -92,8 +105,17 @@ const getEntries = asyncHandler(async (req, res) => {
 const updateEntry = asyncHandler(async (req, res) => {
   const { id } = req.params;
 
-  const { type, months, monthLeads, advisorId, shiftTiming, lead, overflow, overflowLead, maxLimit } =
-  req.body;
+  const {
+    type,
+    months,
+    monthLeads,
+    advisorId,
+    shiftTiming,
+    lead,
+    overflow,
+    overflowLead,
+    maxLimit,
+  } = req.body;
 
   if (!type || !advisorId || !Array.isArray(months) || months.length === 0) {
     throw new ApiError(400, "Required fields missing: type, advisorId, months");
@@ -106,10 +128,10 @@ const updateEntry = asyncHandler(async (req, res) => {
     advisorId,
     shiftTiming,
     lead: lead || 0,
-  lead: lead || 0,
-overflow: overflow || "",
-overflowLead,
-maxLimit,
+    lead: lead || 0,
+    overflow: overflow || "",
+    overflowLead,
+    maxLimit,
   });
 
   if (!updated) {
@@ -135,6 +157,61 @@ const deleteEntry = asyncHandler(async (req, res) => {
     .json(new ApiResponse(200, { id }, "Entry deleted successfully"));
 });
 
-export { getAdviserbyzones, createEntry, getEntries, updateEntry, deleteEntry };
+const getNotes = asyncHandler(async (req, res) => {
+  const notes = await getRuleNotes();
+  return res
+    .status(200)
+    .json(new ApiResponse(200, notes, "Notes fetched successfully"));
+});
+
+const checkNoteRequest = (user, type, remarks) => {
+  const role = (user.role_name ?? "").toLowerCase();
+  if (
+    user.subDepartment_name !== "Tele-Sales" ||
+    !["city manager", "team leader-sales"].includes(role)
+  ) {
+    throw new ApiError(403, "Access denied");
+  }
+  if (!["T20", "T60"].includes(type) || typeof remarks !== "string") {
+    throw new ApiError(400, "Valid type and remarks are required");
+  }
+};
+
+const createNote = asyncHandler(async (req, res) => {
+  const { type, remarks } = req.body;
+  checkNoteRequest(req.user, type, remarks);
+
+  try {
+    const note = await createRuleNote(type, remarks.trim());
+    return res.status(201).json(new ApiResponse(201, note, "Note created"));
+  } catch (error) {
+    if (error.code === "ER_DUP_ENTRY") {
+      throw new ApiError(409, "Note already exists");
+    }
+    throw error;
+  }
+});
+
+const updateNote = asyncHandler(async (req, res) => {
+  const { type } = req.params;
+  const { remarks } = req.body;
+  checkNoteRequest(req.user, type, remarks);
+
+  const note = await updateRuleNote(type, remarks.trim());
+  if (!note) throw new ApiError(404, "Note not found");
+
+  return res.status(200).json(new ApiResponse(200, note, "Note updated"));
+});
+export {
+  getAdviserbyzones,
+  createEntry,
+  getEntries,
+  updateEntry,
+  deleteEntry,
+  getNotes,
+  createRuleNote,
+  updateNote,
+  createNote,
+};
 
 // UPDATE entry

@@ -42,7 +42,7 @@ import {
   TRIP_TYPE_OPTIONS,
   CATEGORY_OPTIONS,
   DEFAULT_VALUES,
-  DUMMY_VEHICLE_OPTIONS
+  DUMMY_VEHICLE_OPTIONS,
 } from "../../leads/types/Editleads/editleaddata";
 import {
   leadSchema,
@@ -72,16 +72,7 @@ const EditLeadForm: React.FC<{
   const { countries } = useSelector((state: RootState) => state.country);
   const { vehicleCodes } = useSelector((state: RootState) => state.vehicle);
   const { travelcity } = useSelector((state: RootState) => state.travelcity);
-  // The `leads` array in the lead slice is populated via fetchLeads → the
-  // list API, whose backend model batch-joins `lead_followups` and attaches
-  // a correct `follow_ups` array per lead. The `initialData` prop, however,
-  // is often the raw row returned from the single "updateLead"/edit source,
-  // which does NOT join lead_followups — so its `follow_ups` is stale/null.
-  // We use the Redux list copy (matched by id) as the source of truth for
-  // follow-ups, falling back to initialData if not found in the list yet.
-  const { leads: reduxLeadsList } = useSelector(
-    (state: RootState) => (state as any).lead ?? { leads: [] },
-  );
+
   const [isInitialized, setIsInitialized] = useState(false);
   const [mounted, setMounted] = useState(false);
 
@@ -90,7 +81,7 @@ const EditLeadForm: React.FC<{
   );
   const { currentUser } = useSelector((state: RootState) => state.user);
   // TODO: replace with useSelector(...) from the new slice once the API exists
-const vehicleOptions = DUMMY_VEHICLE_OPTIONS;
+  const vehicleOptions = DUMMY_VEHICLE_OPTIONS;
 
   const {
     register,
@@ -173,6 +164,17 @@ const vehicleOptions = DUMMY_VEHICLE_OPTIONS;
   const vehicle3 = watch("vehicle3");
   const vehicle3Quantity = watch("vehicle3Quantity");
 
+  const currentStatus = watch("status");
+  const watchedFollowUps = watch("followUps" as any) as any[];
+
+  const initialStatus = (initialData as any)?.status ?? "";
+  const isStatusChanged = !!currentStatus && currentStatus !== initialStatus;
+
+  const hasValidFollowUp = (watchedFollowUps ?? []).some(
+    (f: any) => f?.followup_date && f?.followup_remark?.trim(),
+  );
+  const followUpRequired = isStatusChanged && !hasValidFollowUp;
+
   const isIndia = selectedCountry === "India";
 
   useEffect(() => {
@@ -216,6 +218,14 @@ const vehicleOptions = DUMMY_VEHICLE_OPTIONS;
     vehicle3Quantity,
     setValue,
   ]);
+
+  // Status change hone par follow-up row automatically khol do
+  useEffect(() => {
+    if (!isInitialized) return;
+    if (isStatusChanged && fields.length === 0) {
+      append({ followup_date: "", followup_remark: "" });
+    }
+  }, [isStatusChanged, isInitialized, fields.length, append]);
 
   useEffect(() => {
     if (!isInitialized) return;
@@ -266,64 +276,15 @@ const vehicleOptions = DUMMY_VEHICLE_OPTIONS;
     if ((initialData as any).address)
       setValue("address", (initialData as any).address);
 
-    // Prefer the copy of this lead from the Redux list (populated by
-    // fetchLeads → getLeads, which batch-joins lead_followups and always
-    // has a correct, up-to-date follow_ups array). Fall back to whatever
-    // initialData carries (may be null/stale — see comment above).
-    const matchedListLead = Array.isArray(reduxLeadsList)
-      ? reduxLeadsList.find(
-          (l: any) => String(l?.id) === String((initialData as any)?.id),
-        )
-      : undefined;
-
-    console.log("matchedListLead from redux leads list:", matchedListLead);
-    console.log("initialData for follow-ups debug:", initialData);
-
-    const followUpsRaw =
-      (matchedListLead as any)?.follow_ups ??
-      (initialData as any).follow_ups ??
-      (initialData as any).followUps ??
-      (initialData as any).followups ??
-      (initialData as any).follow_up ??
-      (initialData as any).followUp ??
-      (initialData as any).lead_follow_ups ??
-      (initialData as any).leadFollowUps;
-
-    const parsedFollowUps =
-      typeof followUpsRaw === "string"
-        ? (() => {
-            try {
-              const parsed = JSON.parse(followUpsRaw);
-              return Array.isArray(parsed) ? parsed : [];
-            } catch {
-              return [];
-            }
-          })()
-        : Array.isArray(followUpsRaw)
-          ? followUpsRaw
-          : [];
-
-    console.log("parsedFollowUps:", parsedFollowUps);
-
-    // Backend → Frontend mapping
-    const followUpsData = parsedFollowUps.map((item: any) => ({
-      followup_date: item.followup_date ?? item.follow_date ?? item.date ?? "",
-      followup_remark:
-        item.remark ?? item.followup_remark ?? item.note ?? item.notes ?? "",
-    }));
-
-    console.log("followUpsData (mapped for form):", followUpsData);
-
-    // `replace` (from useFieldArray) instead of `setValue` — `setValue`
-    // alone updates RHF form state but NOT the field-array's internal
-    // `fields` state that we map over to render rows below.
-    replace(followUpsData);
+    // Existing follow-ups form me load nahi karte.
+    // Form sirf NAYE follow-ups add karne ke liye hai.
+    replace([]);
 
     setTimeout(() => {
       trigger();
       setIsInitialized(true);
     }, 150);
-  }, [initialData, setValue, trigger, replace, reduxLeadsList]);
+  }, [initialData, setValue, trigger, replace]);
 
   const handleFieldChange = (
     e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>,
@@ -383,6 +344,16 @@ const vehicleOptions = DUMMY_VEHICLE_OPTIONS;
       showToastMessage("Lead ID not found", "error");
       return;
     }
+
+    // Status change hua hai to follow-up mandatory
+    if (followUpRequired) {
+      showToastMessage(
+        "Status changed. Please add a follow-up (date & remark) before updating.",
+        "error",
+      );
+      return;
+    }
+
     setIsSubmitting(true);
     const payload = prepareLeadPayload(
       data,
@@ -391,6 +362,15 @@ const vehicleOptions = DUMMY_VEHICLE_OPTIONS;
       alternateCountryCode,
       initialData,
     );
+
+    // Form me sirf naye follow-ups hain
+    (payload as any).follow_ups = ((data as any).followUps ?? [])
+      .filter((f: any) => f.followup_date && f.followup_remark?.trim())
+      .map((f: any) => ({
+        followup_date: f.followup_date,
+        followup_remark: f.followup_remark,
+      }));
+
     try {
       await dispatch(
         updateLead({
@@ -399,7 +379,7 @@ const vehicleOptions = DUMMY_VEHICLE_OPTIONS;
         }),
       ).unwrap();
       showToastMessage("Lead updated successfully!", "success");
-      await dispatch(fetchLeads({page:1}));
+      await dispatch(fetchLeads({ page: 1 }));
       onSuccess?.();
     } catch (error: any) {
       showToastMessage(
@@ -1502,45 +1482,45 @@ const vehicleOptions = DUMMY_VEHICLE_OPTIONS;
                   </div>
                 </div>
                 <div className="w-full md:w-[20%]">
-  <label className="block text-md font-extrabold text-gray-700 mb-1">
-    Vehicle
-  </label>
-  <div className="relative">
-    <select
-      {...register("vehicle_option")}
-      className="w-full py-2 border bg-white px-12 border-gray-300 rounded-md"
-    >
-      <option value="">Select Vehicle</option>
-      {vehicleOptions.map((v) => (
-        <option key={v.id} value={v.label}>
-          {v.label}
-        </option>
-      ))}
-    </select>
-    <FileText
-      className="absolute left-3 top-1/2 -translate-y-1/2 text-green-600"
-      size={20}
-    />
-  </div>
-</div>
+                  <label className="block text-md font-extrabold text-gray-700 mb-1">
+                    Vehicle
+                  </label>
+                  <div className="relative">
+                    <select
+                      {...register("vehicle_option")}
+                      className="w-full py-2 border bg-white px-12 border-gray-300 rounded-md"
+                    >
+                      <option value="">Select Vehicle</option>
+                      {vehicleOptions.map((v) => (
+                        <option key={v.id} value={v.label}>
+                          {v.label}
+                        </option>
+                      ))}
+                    </select>
+                    <FileText
+                      className="absolute left-3 top-1/2 -translate-y-1/2 text-green-600"
+                      size={20}
+                    />
+                  </div>
+                </div>
 
-<div className="w-full md:w-[20%]">
-  <label className="block text-md font-extrabold text-gray-700 mb-1">
-    BA Rated
-  </label>
-  <div className="relative">
-    <input
-      type="text"
-      {...register("ba_rated")}
-      className="w-full py-2 pl-10 pr-3 border border-gray-300 rounded-md"
-      placeholder="Enter BA Rated"
-    />
-    <FileText
-      className="absolute text-purple-800 -translate-y-1/2 left-3 top-1/2"
-      size={20}
-    />
-  </div>
-</div>
+                <div className="w-full md:w-[20%]">
+                  <label className="block text-md font-extrabold text-gray-700 mb-1">
+                    BA Rated
+                  </label>
+                  <div className="relative">
+                    <input
+                      type="text"
+                      {...register("ba_rated")}
+                      className="w-full py-2 pl-10 pr-3 border border-gray-300 rounded-md"
+                      placeholder="Enter BA Rated"
+                    />
+                    <FileText
+                      className="absolute text-purple-800 -translate-y-1/2 left-3 top-1/2"
+                      size={20}
+                    />
+                  </div>
+                </div>
               </div>
             </div>
 
@@ -1566,7 +1546,8 @@ const vehicleOptions = DUMMY_VEHICLE_OPTIONS;
               <div>
                 <div className="flex items-center justify-between mb-1">
                   <label className="block text-md font-extrabold text-gray-700">
-                    Follow Up
+                    Follow Up{" "}
+                    {isStatusChanged && <span className="text-red-500">*</span>}
                   </label>
 
                   {/* Add Button */}
@@ -1586,9 +1567,18 @@ const vehicleOptions = DUMMY_VEHICLE_OPTIONS;
                 </div>
 
                 <div className="flex flex-col gap-2 max-h-48 overflow-y-auto pr-1">
-                  {fields.length === 0 && (
+                  {followUpRequired && (
+                    <p className="text-sm text-red-600 font-medium">
+                      Status changed from &quot;{initialStatus || "-"}&quot; to
+                      &quot;
+                      {currentStatus}&quot;. Follow up (date &amp; remark) is
+                      mandatory.
+                    </p>
+                  )}
+
+                  {fields.length === 0 && !isStatusChanged && (
                     <p className="text-sm text-gray-400 italic">
-                      No follow ups added yet.
+                      No follow ups added yet. Click Add to create a new one.
                     </p>
                   )}
 

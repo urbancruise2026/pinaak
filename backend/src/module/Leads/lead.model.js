@@ -113,15 +113,15 @@ export const insertLead = async (data) => {
       vehicle2Quantity,
       vehicle3Quantity,
     } = data;
-    
+
     const leadUuid = generateUUID();
-    
+
     // STRING SAFE
     const safe = (v) => (v === "" || v === undefined ? null : v);
-    
+
     // INTEGER SAFE
     const int = (v) => Number(v) || 0;
-    
+
     const liveorexpiry =
       pickupDateTime && new Date(pickupDateTime) <= new Date()
         ? "EXPIRY"
@@ -169,8 +169,8 @@ export const insertLead = async (data) => {
       int(vehicle1Quantity),
       int(vehicle2Quantity),
       int(vehicle3Quantity),
-    safe(ba_rated),
-    safe(vehicle_option),
+      safe(ba_rated),
+      safe(vehicle_option),
       liveorexpiry,
     ];
 
@@ -386,10 +386,16 @@ export const getLeads = async (
   const selectedMonth = month ? parseInt(month, 10) : null;
   const selectedYear = year ? parseInt(year, 10) : now.getFullYear();
 
+  // 🔹 CHANGED: search value clean karo
+  const searchText = typeof search === "string" ? search.trim() : "";
+  const hasSearch = searchText.length > 0;
+  const isPresales = !!(presalesId && Number(presalesId) > 0);
+
   let whereClause = `WHERE (l.unwanted_status IS NULL OR l.unwanted_status != 'unwanted')`;
   let values = [];
 
-  if (presalesId && Number(presalesId) > 0) {
+  // 🔹 CHANGED: Pre-Sales user search kare to "sirf mere leads" filter nahi lagega
+  if (isPresales && !hasSearch) {
     whereClause += ` AND l.presales_id = ?`;
     values.push(presalesId);
   }
@@ -405,17 +411,37 @@ export const getLeads = async (
     const placeholders = cityIds.map(() => "?").join(",");
     whereClause += ` AND l.city_id IN (${placeholders})`;
     values.push(...cityIds);
+  } else if (isPresales && hasSearch) {
+    // 🔹 CHANGED: Pre-Sales ke paas city access nahi, to search me kuch nahi dikhega
+    whereClause += ` AND 1 = 0`;
   }
 
-  if (search && search.trim()) {
-    const like = `%${search.trim()}%`;
-    whereClause += ` AND (
+  // 🔹 CHANGED: phone search +91 ya bina +91, dono se chalega
+  if (hasSearch) {
+    const like = `%${searchText}%`;
+    const digits = searchText.replace(/\D/g, "");
+
+    let searchSql = `
       CONCAT_WS(' ', c.firstName, c.middleName, c.lastName) LIKE ?
       OR c.customerEmail LIKE ?
       OR c.customerPhone LIKE ?
-      OR c.alternatePhone LIKE ?
-    )`;
-    values.push(like, like, like, like);
+      OR c.alternatePhone LIKE ?`;
+    const searchValues = [like, like, like, like];
+
+    if (digits.length >= 3) {
+      const last10 = digits.length > 10 ? digits.slice(-10) : digits;
+      const phoneLike = `%${last10}%`;
+      const clean = (col) =>
+        `REPLACE(REPLACE(REPLACE(REPLACE(${col}, '+', ''), ' ', ''), '-', ''), '(', '')`;
+
+      searchSql += `
+      OR ${clean("c.customerPhone")} LIKE ?
+      OR ${clean("c.alternatePhone")} LIKE ?`;
+      searchValues.push(phoneLike, phoneLike);
+    }
+
+    whereClause += ` AND (${searchSql})`;
+    values.push(...searchValues);
   }
 
   let statusWhereClause = "";
@@ -685,7 +711,7 @@ END AS liveorexpiry,
     advisorFullName: getName(lead.advisor_id, "advisor"),
     presalesFullName: getName(lead.presales_id, "presales"),
     cityName: getCityName(lead.city_id),
-    follow_ups: getFollowups(lead.id), // ✅ naya table se attach
+    follow_ups: getFollowups(lead.id),
   }));
 
   return {

@@ -25,6 +25,7 @@ export interface RuleEntry {
   overflow: string;
   overflowLead: number | string | null;
   maxLimit: number | string | null;
+  noteToPresales: string | null;
 }
 
 /** Body for POST /rule and PUT /rule/:id */
@@ -39,4 +40,5 @@ export interface FormState {
   overflow: string;
   overflowLead: number | string;
   maxLimit: number | string;
+  noteToPresales: string;
 }

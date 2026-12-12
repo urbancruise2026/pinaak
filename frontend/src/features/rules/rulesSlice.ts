@@ -8,15 +8,19 @@ import {
   CreateRulePayload,
   deleteRule,
   updateRule,
+  RuleNote,
+  getNotes,
+  updateNote,
+  createNote,
 } from "./rulesApi";
-import {Entry, FormState} from "./components/Entryform"
-import type { PayloadAction } from "@reduxjs/toolkit"
-import type {  RulePayload } from "./rules.types";
+import type { PayloadAction } from "@reduxjs/toolkit";
+import type { RulePayload } from "./rules.types";
 interface RuleState {
   zoneAdvisors: ZoneAdvisor[];
   entries: RuleEntry[];
   loading: boolean;
   error: string | null;
+  notes: Partial<Record<RuleNote["type"], string>>;
 }
 
 const initialState: RuleState = {
@@ -24,6 +28,7 @@ const initialState: RuleState = {
   entries: [],
   loading: false,
   error: null,
+  notes: {},
 };
 
 // ================= Advisors =================
@@ -76,7 +81,7 @@ export const createRuleEntry = createAsyncThunk<
   }
 });
 
-//remove this line if everything works good at the place off this i have added another ruleentry 
+//remove this line if everything works good at the place off this i have added another ruleentry
 
 // export const updateRuleEntry = createAsyncThunk<
 //   RuleEntry,
@@ -92,13 +97,15 @@ export const createRuleEntry = createAsyncThunk<
 
 export const updateRuleEntry = createAsyncThunk<
   RuleEntry,
-  { id: number; data: RulePayload },   // was FormState
+  { id: number; data: RulePayload }, // was FormState
   { rejectValue: string }
 >("rules/update", async ({ id, data }, { rejectWithValue }) => {
   try {
     return await updateRule(id, data);
   } catch (e) {
-    return rejectWithValue(e instanceof Error ? e.message : "Failed to update entry");
+    return rejectWithValue(
+      e instanceof Error ? e.message : "Failed to update entry",
+    );
   }
 });
 
@@ -112,6 +119,35 @@ export const deleteRuleEntry = createAsyncThunk<
     return await deleteRule(id);
   } catch (error: any) {
     return rejectWithValue(error.message || "Failed to delete entry");
+  }
+});
+
+export const fetchRuleNotes = createAsyncThunk<
+  RuleNote[],
+  void,
+  { rejectValue: string }
+>("rule/fetchRuleNotes", async (_, { rejectWithValue }) => {
+  try {
+    return await getNotes();
+  } catch (e) {
+    return rejectWithValue(
+      e instanceof Error ? e.message : "Failed to fetch notes",
+    );
+  }
+});
+
+export const saveRuleNote = createAsyncThunk<
+  RuleNote,
+  RuleNote,
+  { state: { rule: RuleState }; rejectValue: string }
+>("rule/saveRuleNote", async (note, { getState, rejectWithValue }) => {
+  try {
+    const exists = getState().rule.notes[note.type] !== undefined;
+    return exists ? await updateNote(note) : await createNote(note);
+  } catch (e) {
+    return rejectWithValue(
+      e instanceof Error ? e.message : "Failed to save note",
+    );
   }
 });
 const ruleSlice = createSlice({
@@ -179,20 +215,17 @@ const ruleSlice = createSlice({
         state.loading = false;
         state.error = action.payload || "Failed to create rule";
       })
-      .addCase(
-        updateRuleEntry.fulfilled,
-        (state, action)=> {
-          const index = state.entries.findIndex(
-            (e) => e.id === action.payload.id,
-          );
-          if (index !== -1) {
-            state.entries[index] = {
-              ...state.entries[index],
-              ...action.payload,
-            };
-          }
-        },
-      )
+      .addCase(updateRuleEntry.fulfilled, (state, action) => {
+        const index = state.entries.findIndex(
+          (e) => e.id === action.payload.id,
+        );
+        if (index !== -1) {
+          state.entries[index] = {
+            ...state.entries[index],
+            ...action.payload,
+          };
+        }
+      })
       .addCase(updateRuleEntry.rejected, (state, action) => {
         state.error = action.payload || "Failed to update entry";
       })
@@ -208,6 +241,14 @@ const ruleSlice = createSlice({
       )
       .addCase(deleteRuleEntry.rejected, (state, action) => {
         state.error = action.payload || "Failed to delete entry";
+      })
+      .addCase(fetchRuleNotes.fulfilled, (state, action) => {
+        state.notes = Object.fromEntries(
+          action.payload.map((n) => [n.type, n.remarks]),
+        );
+      })
+      .addCase(saveRuleNote.fulfilled, (state, action) => {
+        state.notes[action.payload.type] = action.payload.remarks;
       });
   },
 });

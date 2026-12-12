@@ -25,6 +25,24 @@ interface CustomerSectionProps {
 
 const digitsOnly = (value: string) => value.replace(/[^0-9]/g, "");
 
+// label shown in UI -> value stored in the form
+const CATEGORY_CHOICES = [
+  { value: "Personal", label: "Personal" },
+  { value: "Corporate", label: "Corporate" },
+  { value: "Travel Agent", label: "Agent" },
+];
+
+// Safely get the "Customer Type" options for a category.
+// Falls back to the "Agent" key in case CATEGORY_OPTIONS uses that name.
+const getTypeOptions = (category?: string): string[] => {
+  if (!category) return [];
+  const map = CATEGORY_OPTIONS as unknown as Record<string, string[]>;
+  if (map[category]) return map[category];
+  if (category === "Travel Agent" && map["Agent"]) return map["Agent"];
+  if (category === "Agent" && map["Travel Agent"]) return map["Travel Agent"];
+  return [];
+};
+
 const CustomerSection: React.FC<CustomerSectionProps> = ({
   headerAction,
   formData,
@@ -40,6 +58,7 @@ const CustomerSection: React.FC<CustomerSectionProps> = ({
   const {
     register,
     watch,
+    setValue,
     formState: { errors },
   } = useFormContext<LeadFormData>();
 
@@ -48,12 +67,38 @@ const CustomerSection: React.FC<CustomerSectionProps> = ({
     (state: RootState) => state.stateCity,
   );
 
-  const customerType = watch("customerType");
+  const customerType = watch("customerType") ?? "";
   const customerCity = watch("customerCity");
   const countryName = watch("countryName");
 
-  const customerTypeField = register("customerType");
-  const customerCategoryTypeField = register("customerCategoryType");
+  const typeOptions = getTypeOptions(customerType);
+
+  // Register the fields so react-hook-form knows about them
+  // (the value itself is driven by watch + setValue below)
+  register("customerType");
+  register("customerCategoryType");
+
+  const handleCategorySelect = (e: React.ChangeEvent<HTMLSelectElement>) => {
+    const value = e.target.value;
+
+    setValue("customerType", value, {
+      shouldValidate: true,
+      shouldDirty: true,
+      shouldTouch: true,
+    });
+
+    // category changed -> old customer type is no longer valid
+    setValue("customerCategoryType", "", { shouldDirty: true });
+    setCustomerCategoryTypeValue("");
+
+    onCategoryChange(value);
+  };
+
+  const handleTypeSelect = (e: React.ChangeEvent<HTMLSelectElement>) => {
+    const value = e.target.value;
+    setValue("customerCategoryType", value, { shouldDirty: true });
+    setCustomerCategoryTypeValue(value);
+  };
 
   // Props shared by the plain text inputs that live in local state
   const textInput = (name: keyof CustomerFields) => ({
@@ -63,6 +108,8 @@ const CustomerSection: React.FC<CustomerSectionProps> = ({
       onFieldChange(name, e.target.value),
     onBlur: () => onFieldTouched(name),
   });
+
+  const showCompanyName = !!customerType && customerType !== "Personal";
 
   return (
     <FormSection
@@ -183,7 +230,12 @@ const CustomerSection: React.FC<CustomerSectionProps> = ({
           </div>
         </div>
 
-        <FormField label="Email" icon={Mail} iconClassName="text-green-600" info>
+        <FormField
+          label="Email"
+          icon={Mail}
+          iconClassName="text-green-600"
+          info
+        >
           <input
             {...textInput("email")}
             type="email"
@@ -193,6 +245,7 @@ const CustomerSection: React.FC<CustomerSectionProps> = ({
           />
         </FormField>
 
+        {/* Customer Category (controlled) */}
         <FormField
           label="Customer Category"
           required
@@ -202,45 +255,42 @@ const CustomerSection: React.FC<CustomerSectionProps> = ({
           error={errors.customerType?.message}
         >
           <select
-            {...customerTypeField}
-            onChange={(e) => {
-              customerTypeField.onChange(e);
-              onCategoryChange(e.target.value);
-            }}
+            name="customerType"
+            value={customerType}
+            onChange={handleCategorySelect}
             className={inputClass}
           >
             <option value="">Select Customer Category</option>
-            <option value="Personal">Personal</option>
-            <option value="Corporate">Corporate</option>
-            <option value="Travel Agent">Agent</option>
+            {CATEGORY_CHOICES.map((c) => (
+              <option key={c.value} value={c.value}>
+                {c.label}
+              </option>
+            ))}
           </select>
         </FormField>
 
+        {/* Customer Type (depends on category) */}
         <FormField
           label="Customer Type"
           icon={FileText}
           iconClassName="text-green-600"
         >
           <select
-            {...customerCategoryTypeField}
+            name="customerCategoryType"
             value={customerCategoryTypeValue}
-            onChange={(e) => {
-              customerCategoryTypeField.onChange(e);
-              setCustomerCategoryTypeValue(e.target.value);
-            }}
+            onChange={handleTypeSelect}
             className={inputClass}
           >
             <option value="">Select Customer Type</option>
-            {customerType &&
-              CATEGORY_OPTIONS[customerType]?.map((item, index) => (
-                <option key={index} value={item}>
-                  {item}
-                </option>
-              ))}
+            {typeOptions.map((item) => (
+              <option key={item} value={item}>
+                {item}
+              </option>
+            ))}
           </select>
         </FormField>
 
-        {customerType !== "Personal" && (
+        {showCompanyName && (
           <FormField
             label="Company Name"
             icon={Building}

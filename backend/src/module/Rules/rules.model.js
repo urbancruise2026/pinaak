@@ -37,10 +37,10 @@ export const findAdvisorsShiftTimingByZoneIds = async (zoneIds) => {
       accessControlIds,
     );
     const toIntOrNull = (v) => {
-  if (v === "" || v === null || v === undefined) return null;
-  const n = Number(v);
-  return Number.isFinite(n) ? n : null;
-};
+      if (v === "" || v === null || v === undefined) return null;
+      const n = Number(v);
+      return Number.isFinite(n) ? n : null;
+    };
 
     const zoneAdvisorIds = empRows.map((r) => r.employee_id);
 
@@ -92,20 +92,20 @@ export const createRuleEntry = async ({
 
   try {
     const [result] = await connection.query(
-`INSERT INTO rule_entries
+      `INSERT INTO rule_entries
   (type, months, month_leads, advisor_id, shift_timing, \`lead\`, overflow, overflow_lead, max_limit)
  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-[
-  type,
-  JSON.stringify(months),
-  JSON.stringify(monthLeads),
-  advisorId,
-  shiftTiming,
-  lead,
-  overflow,
-  toIntOrNull(overflowLead),
-  toIntOrNull(maxLimit),
-],
+      [
+        type,
+        JSON.stringify(months),
+        JSON.stringify(monthLeads),
+        advisorId,
+        shiftTiming,
+        lead,
+        overflow,
+        toIntOrNull(overflowLead),
+        toIntOrNull(maxLimit),
+      ],
     );
 
     return { id: result.insertId };
@@ -177,25 +177,35 @@ export const getRuleEntries = async ({ advisorIds } = {}) => {
 };
 export const updateRuleEntry = async (
   id,
-  { type, months, monthLeads, advisorId, shiftTiming, lead, overflow, overflowLead, maxLimit },
+  {
+    type,
+    months,
+    monthLeads,
+    advisorId,
+    shiftTiming,
+    lead,
+    overflow,
+    overflowLead,
+    maxLimit,
+  },
 ) => {
   const [result] = await pool.query(
     `UPDATE rule_entries
  SET type = ?, months = ?, month_leads = ?, advisor_id = ?, shift_timing = ?,
      \`lead\` = ?, overflow = ?, overflow_lead = ?, max_limit = ?
  WHERE id = ?`,
-[
-  type,
-  JSON.stringify(months),
-  JSON.stringify(monthLeads),
-  advisorId,
-  shiftTiming,
-  lead,
-  overflow,
-  toIntOrNull(overflowLead),
-  toIntOrNull(maxLimit),
-  id,
-],
+    [
+      type,
+      JSON.stringify(months),
+      JSON.stringify(monthLeads),
+      advisorId,
+      shiftTiming,
+      lead,
+      overflow,
+      toIntOrNull(overflowLead),
+      toIntOrNull(maxLimit),
+      id,
+    ],
   );
 
   if (result.affectedRows === 0) {
@@ -212,4 +222,26 @@ export const deleteRuleEntry = async (id) => {
   ]);
 
   return result.affectedRows > 0;
+};
+
+// GET notes
+export const getRuleNotes = async () => {
+  const [rows] = await pool.query(`SELECT type, remarks FROM rule_notes`);
+  return rows;
+};
+// CREATE ya UPDATE note (har type ka ek)
+export const createRuleNote = async (type, remarks) => {
+  await pool.query(`INSERT INTO rule_notes (type, remarks) VALUES (?, ?)`, [
+    type,
+    remarks,
+  ]);
+  return { type, remarks };
+};
+
+export const updateRuleNote = async (type, remarks) => {
+  const [result] = await pool.query(
+    `UPDATE rule_notes SET remarks = ? WHERE type = ?`,
+    [remarks, type],
+  );
+  return result.affectedRows ? { type, remarks } : null;
 };

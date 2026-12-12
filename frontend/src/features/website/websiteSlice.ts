@@ -16,6 +16,7 @@ import {
   GacAction,
   GacFilters,
   GacStats, // 🆕
+  TripBookingFilters,
 } from "./websiteApi";
 
 // ─────────────────────────────────────────────
@@ -114,9 +115,9 @@ export const createTripBookingThunk = createAsyncThunk(
 // GET ALL TRIP BOOKINGS
 export const getTripBookingsThunk = createAsyncThunk(
   "websiteGac/getTripBookings",
-  async (city: string | undefined, { rejectWithValue }) => {
+  async (filters: TripBookingFilters | undefined, { rejectWithValue }) => {
     try {
-      return await getTripBookingsApi(city);
+      return await getTripBookingsApi(filters);
     } catch (error: any) {
       return rejectWithValue(error.message || "Failed to fetch trip bookings");
     }

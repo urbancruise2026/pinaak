@@ -57,7 +57,11 @@ export interface GacListPayload {
   list: WebsiteGacRecord[];
   stats: GacStats | null;
 }
-
+// Trip bookings ke filters (city + date)
+export interface TripBookingFilters {
+  city?: string; // "all" | "mumbai" | "delhi" ...
+  date?: string; // "YYYY-MM-DD" | "all"
+}
 export interface TripBookingRecord {
   id: number;
   firstName: string;
@@ -228,17 +232,21 @@ export const createTripBookingApi = async (
 // ─────────────────────────────────────────────
 
 export const getTripBookingsApi = async (
-  city?: string,
+  filters: TripBookingFilters = {},
 ): Promise<{
   data: TripBookingRecord[];
   count: number;
 }> => {
   try {
+    const { city, date } = filters;
+
+    const params: Record<string, string> = {};
+    if (city && city !== "all") params.city = city;
+    if (date && date !== "all") params.date = date;
+
     const response = await axiosInstance.get<ApiResponse<TripBookingRecord[]>>(
       "/website-gac/trip-bookings",
-      {
-        params: city && city !== "all" ? { city } : {},
-      },
+      { params },
     );
 
     console.log("✅ Get Trip Bookings:", response.data);
