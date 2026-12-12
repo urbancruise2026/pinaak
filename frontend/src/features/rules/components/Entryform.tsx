@@ -345,23 +345,6 @@ export default function EntryForm({
           />
         </div>
 
-        {/* Note to Presales */}
-        <div>
-          <label className="text-md text-gray-700 font-semibold mb-2 block">
-            Note to Presales
-          </label>
-          <textarea
-            rows={3}
-            maxLength={500}
-            value={form.noteToPresales}
-            onChange={(e) =>
-              setForm((p) => ({ ...p, noteToPresales: e.target.value }))
-            }
-            className="w-full bg-white border border-gray-300 rounded-lg px-3 py-2.5 text-sm text-gray-900 outline-none focus:border-green-500 resize-none"
-            placeholder="Enter note for presales"
-          />
-        </div>
-
         <div className="flex-1" />
 
         <div className="flex gap-2">
