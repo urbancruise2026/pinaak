@@ -10,7 +10,7 @@ import {
   getAllWebsiteGac,
   getWebsiteGacStats,
   updateWebsiteGacAction,
-  syncGacReadFromIvr
+  syncGacReadFromIvr,
 } from "./website.model.js";
 import {
   createTripBooking,
@@ -66,7 +66,11 @@ export const getWebsiteGacController = asyncHandler(async (req, res) => {
   const { city, date, stats_date } = req.query;
   const userCities = req.user?.city_names || [];
 
-  const statsAnchor = isDate(stats_date) ? stats_date : isDate(date) ? date : undefined;
+  const statsAnchor = isDate(stats_date)
+    ? stats_date
+    : isDate(date)
+      ? date
+      : undefined;
 
   await syncGacReadFromIvr(); // 🆕 pehle IVR se read sync
 
@@ -153,10 +157,10 @@ export const createTripBookingController = asyncHandler(async (req, res) => {
 // ================= GET ALL TRIP BOOKINGS =================
 
 export const getTripBookingsController = asyncHandler(async (req, res) => {
-  const { city } = req.query;
+  const { city, date } = req.query;
   const userCities = req.user?.city_names || []; // ["Mumbai", "Thane", ...]
 
-  const bookings = await getAllTripBookings(city, userCities);
+  const bookings = await getAllTripBookings(city, userCities, date);
 
   return res
     .status(200)

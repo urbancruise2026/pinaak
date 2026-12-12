@@ -151,12 +151,6 @@ export const getAllWebsiteGac = async (city, userCities = [], date) => {
   }
 };
 
-// ================= AUTO READ FROM IVR CALLS =================
-// Unread GAC enquiry -> is_read = 1 agar us number (last 10 digit) pe
-//   * koi incoming call (kisi bhi response ke saath), YA
-//   * outgoing call with response = 'connected'
-// enquiry ke created_at (- lookback) ke baad hui ho.
-// Controller me getAllWebsiteGac / getWebsiteGacStats se PEHLE await karna hai.
 export const syncGacReadFromIvr = async () => {
   try {
     const [result] = await pool.execute(`
@@ -398,15 +392,16 @@ export const createTripBookingModel = async (data) => {
 
 // ================= GET ALL TRIP BOOKINGS =================
 
-export const getAllTripBookings = async (city, userCities = []) => {
+export const getAllTripBookings = async (city, userCities = [], date) => {
   try {
-    // user ke paas koi city nahi hai to kuch mat dikhao
-    if (!Array.isArray(userCities) || userCities.length === 0) {
-      return [];
-    }
+    // user ki assigned cities (Gurgaon -> gurgaon + gurugram) + India wali sab ke liye
+    const assigned = buildAllowedCities(
+      Array.isArray(userCities)
+        ? userCities.filter((c) => typeof c === "string" && c.trim())
+        : [],
+    );
 
-    // sab lowercase me normalize
-    const allowedCities = userCities.map((c) => c.trim().toLowerCase());
+    const allowedCities = [...new Set([...assigned, ...GLOBAL_CITIES])];
 
     let query = `
       SELECT
@@ -432,26 +427,47 @@ export const getAllTripBookings = async (city, userCities = []) => {
         is_read
       FROM trip_bookings
     `;
+
+    const conditions = [];
     const params = [];
 
+    // ── City filter (assigned cities + India) ──
     if (city && city.toLowerCase() !== "all") {
-      // user ne specific city select ki hai -> sirf tabhi allow karo jab wo uski apni city ho
-      const selected = city.trim().toLowerCase();
+      // Gurgaon/Gurugram dono variants
+      const selectedList = buildAllowedCities([city]);
 
-      if (!allowedCities.includes(selected)) {
-        return []; // user ko ye city access nahi hai
+      // user ko ye city access nahi hai
+      const hasAccess = selectedList.some((c) => allowedCities.includes(c));
+      if (!hasAccess) {
+        return [];
       }
 
-      query += ` WHERE LOWER(TRIM(city)) = ?`;
-      params.push(selected);
+      const placeholders = selectedList.map(() => "?").join(", ");
+      conditions.push(`LOWER(TRIM(city)) IN (${placeholders})`);
+      params.push(...selectedList);
     } else {
-      // "all" -> user ki sirf apni saari cities
+      // "all" -> user ki apni cities + India
       const placeholders = allowedCities.map(() => "?").join(", ");
-      query += ` WHERE LOWER(TRIM(city)) IN (${placeholders})`;
+      conditions.push(`LOWER(TRIM(city)) IN (${placeholders})`);
       params.push(...allowedCities);
     }
 
-    query += ` ORDER BY id DESC`;
+    // ── Date filter (YYYY-MM-DD) — "all" ya empty ho to koi date filter nahi ──
+    // created_at UTC me hai, display me +330 min (IST) kiya hai,
+    // isliye filter bhi IST wali value par lagaya hai.
+    if (date && date.toLowerCase() !== "all") {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+        throw new Error("Invalid date format, use YYYY-MM-DD");
+      }
+
+      conditions.push(
+        `DATE_ADD(created_at, INTERVAL 330 MINUTE) >= ?
+         AND DATE_ADD(created_at, INTERVAL 330 MINUTE) < DATE_ADD(?, INTERVAL 1 DAY)`,
+      );
+      params.push(date, date);
+    }
+
+    query += ` WHERE ${conditions.join(" AND ")} ORDER BY id DESC`;
 
     const [rows] = await pool.execute(query, params);
 
