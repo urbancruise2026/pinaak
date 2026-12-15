@@ -523,15 +523,14 @@ export const updateWebsiteGacAction = async (id, action, userCities = []) => {
       );
     }
 
-    // user ke paas koi city nahi hai to update allowed nahi
-    if (!Array.isArray(userCities) || userCities.length === 0) {
-      return { affectedRows: 0 };
-    }
+    // user ki apni cities (Gurgaon -> gurgaon + gurugram dono)
+    // + "india" leads sabko dikhti hain, isliye sab update kar sakte hain
+    const allowedCities = [
+      ...new Set([...buildAllowedCities(userCities), "india"]),
+    ];
 
-    const allowedCities = userCities.map((c) => c.trim().toLowerCase());
     const placeholders = allowedCities.map(() => "?").join(", ");
 
-    // sirf wahi record update ho jo user ki city ka ho
     const query = `
       UPDATE website_gac
       SET action = ?
