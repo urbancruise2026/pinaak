@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { BarChart3, Coffee, PhoneCall, PhoneMissed, Users } from "lucide-react";
+import { BarChart3, Coffee, Moon, PhoneCall, PhoneMissed, Users } from "lucide-react";
 import { useSelector } from "react-redux";
 import type { RootState } from "@/store/store";
 import { resolveRole } from "@/lib/roles";
@@ -25,15 +25,17 @@ import CallsTable from "./CallsTable";
 import FiltersBar from "./FiltersBar";
 import MissedBoard from "./MissedBoard";
 import SummaryPanel from "./SummaryPanel";
+import IvrNightReport from "./IvrNightReport";
 import { NoticeProvider, useIvrDispatch, useIvrState, useNotice } from "./shared";
 
-type Tab = "summary" | "missed" | "calls" | "breaks" | "agents";
+type Tab = "summary" | "missed" | "calls" | "breaks" | "agents" | "night";
 
 const TABS: { key: Tab; label: string; Icon: React.ComponentType<{ className?: string }> }[] = [
   { key: "summary", label: "Summary", Icon: BarChart3 },
   { key: "missed", label: "Missed calls", Icon: PhoneMissed },
   { key: "calls", label: "All calls", Icon: PhoneCall },
   { key: "breaks", label: "Breaks", Icon: Coffee },
+  { key: "night", label: "Last Day report", Icon: Moon },
   { key: "agents", label: "Agents", Icon: Users },
 ];
 
@@ -63,7 +65,7 @@ const Inner: React.FC = () => {
 
   const [showFilters, setShowFilters] = React.useState(false);
   const [tab, setTab] = React.useState<Tab>("missed");
-  const visibleTabs = TABS.filter((t) => (limited ? t.key === "missed" || t.key === "calls" : t.key !== "agents" || canManage));
+  const visibleTabs = TABS.filter((t) => (limited ? t.key === "missed" || t.key === "calls" || t.key === "night" : t.key !== "agents" || canManage));
   const [filters, setFilters] = React.useState<IvrFilters>(defaultFilters);
   const [callsPage, setCallsPage] = React.useState(1);
   const [callSort, setCallSort] = React.useState<CallSort>({ key: "date", order: "desc" });
@@ -153,22 +155,26 @@ const Inner: React.FC = () => {
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setShowFilters((v) => !v)}
-          className="mt-2 rounded-lg border border-slate-300 px-3 py-1 text-xs font-semibold text-slate-700 lg:hidden"
-        >
-          {showFilters ? "Hide filters" : "Show filters"}
-        </button>
-        <div className={`mt-3 ${showFilters ? "block" : "hidden"} lg:block`}>
-          <FiltersBar
-            value={filters}
-            agents={agentNames}
-            departments={departments}
-            showDirection={tab === "calls" || tab === "summary"}
-            onChange={onFilters}
-          />
-        </div>
+        {tab !== "night" && (
+          <button
+            type="button"
+            onClick={() => setShowFilters((v) => !v)}
+            className="mt-2 rounded-lg border border-slate-300 px-3 py-1 text-xs font-semibold text-slate-700 lg:hidden"
+          >
+            {showFilters ? "Hide filters" : "Show filters"}
+          </button>
+        )}
+        {tab !== "night" && (
+          <div className={`mt-3 ${showFilters ? "block" : "hidden"} lg:block`}>
+            <FiltersBar
+              value={filters}
+              agents={agentNames}
+              departments={departments}
+              showDirection={tab === "calls" || tab === "summary"}
+              onChange={onFilters}
+            />
+          </div>
+        )}
 
         <div className="mt-3 flex gap-1 overflow-x-auto whitespace-nowrap">
           {visibleTabs.map((t) => (
@@ -216,6 +222,7 @@ const Inner: React.FC = () => {
         />}
       {tab === "breaks" && !limited && <BreaksPanel canManage={canManage} onChanged={reload} />}
       {tab === "agents" && canManage && <AgentsPanel />}
+      {tab === "night" && <IvrNightReport />}
       </div>
     </div>
   );

@@ -10,5 +10,12 @@
     "build": "npm run install:all && npm run build --prefix frontend",
     "start": "npm run start:prod --prefix backend",
     "dev": "nodemon --exec \"node --env-file=backend/.env.local\" backend/src/server.js"
+  },
+  "dependencies": {
+    "leaflet": "^1.9.4",
+    "react-leaflet": "^5.0.0"
+  },
+  "devDependencies": {
+    "@types/leaflet": "^1.9.23"
   }
 }

@@ -19,6 +19,7 @@ import {
 import { ApiError } from "../../utils/ApiError.js";
 import * as model from "./ivr.model.js";
 import { describeBreak, getTeamBreaks, notifyIfCrowded, previewBreak } from "./ivr.breakrules.js";
+import { SHIFT_END_MARK, getShiftInfo, isAfterShiftEnd, isShiftEndRow, isWeekOffToday } from "./ivr.shiftinfo.js";
 import { ensureAgents, getLatestCallTime, upsertCalls } from "./ivr.model.js";
 
 /* ------------------------------------------------------------------ */
@@ -461,16 +462,24 @@ export const getMyBreakState = async (staffId) => {
   const nowStr = nowIST();
   const slots = await model.getShiftSlots(agents.map((a) => a.id));
   const team = await getTeamBreaks(nowStr);
+  const shiftInfo = await getShiftInfo(agents.map((a) => a.id));
   return {
     syncEnabled: breakSyncEnabled(),
     maxMinutes: BREAK_MAX_MIN,
     team, // everyone on break now, each with status green / orange / red
     agents: agents.map((a) => {
-      const b = open.find((x) => x.agentId === a.id) || null;
+      const raw = open.find((x) => x.agentId === a.id) || null;
+      const shiftEnded = isShiftEndRow(raw); // pressed End shift, waiting for Start shift
+      const b = shiftEnded ? null : raw;
+      const si = shiftInfo.get(a.id);
       return {
         id: a.id,
         name: a.ivrName,
         linked: Boolean(a.uuid),
+        shiftEnded,
+        shiftEndedAt: shiftEnded ? raw.startedAt : null,
+        afterShift: !shiftEnded && !b && isAfterShiftEnd(si, nowStr), // button becomes "End shift"
+        weekOffToday: isWeekOffToday(si, nowStr),
         openBreak: b ? { ...b, info: describeBreak({ ...b, agentName: a.ivrName }, slots.get(a.id), nowStr) } : null,
       };
     }),
@@ -484,7 +493,7 @@ export const getBreakPreview = async ({ staffId, agentId, isManager }) => {
 };
 
 // Break start: switch the agent off in MyOperator (if enabled + linked).
-export const beginBreak = async ({ staffId, staffName, agentId, reason, isManager = false }) => {
+export const beginBreak = async ({ staffId, staffName, agentId, reason, isManager = false, endShift = false }) => {
   const agent = await resolveAgent({ staffId, agentId, isManager });
   if (await model.getOpenBreakForAgent(agent.id)) {
     throw new ApiError(409, `${agent.ivrName} already has a break running`);
@@ -501,7 +510,7 @@ export const beginBreak = async ({ staffId, staffName, agentId, reason, isManage
     moState = "not_linked";
     warning = `Break recorded, but ${agent.ivrName} is not linked to a MyOperator user - calls will keep ringing.`;
   } else {
-    if (KEEP_ONE_AVAILABLE && (await model.countOtherAvailableAgents(agent.id)) === 0) {
+    if (!endShift && KEEP_ONE_AVAILABLE && (await model.countOtherAvailableAgents(agent.id)) === 0) {
       throw new ApiError(409, "No other agent would be left receiving calls - break not allowed");
     }
     try {
@@ -519,18 +528,21 @@ export const beginBreak = async ({ staffId, staffName, agentId, reason, isManage
     agentName: agent.ivrName,
     staffId,
     staffName,
-    reason,
+    reason: endShift ? SHIFT_END_MARK : reason,
     nowStr: nowIST(),
     moState,
     moError,
   });
   let crowd = null;
-  try {
-    crowd = await notifyIfCrowded(nowIST()); // admin pop-up when 3+ agents are on break
-  } catch (e) {
-    console.error("IVR break alert failed:", e.message);
+  if (!endShift) {
+    try {
+      crowd = await notifyIfCrowded(nowIST()); // admin pop-up when 3+ agents are on break
+    } catch (e) {
+      console.error("IVR break alert failed:", e.message);
+    }
   }
-  return { id, agent: agent.ivrName, moState, warning, autoEndMinutes: BREAK_MAX_MIN, crowd };
+  if (endShift && warning) warning = warning.replace(/^Break recorded/, "Shift end recorded");
+  return { id, agent: agent.ivrName, moState, warning, autoEndMinutes: BREAK_MAX_MIN, crowd, kind: endShift ? "shift_end" : "break" };
 };
 
 // Put the agent back in MyOperator after a break (only if we blocked them).
@@ -559,7 +571,7 @@ export const finishBreak = async ({ staffId, agentId, isManager = false }) => {
   if (!open) throw new ApiError(404, `${agent.ivrName} has no running break`);
   await model.endBreakById(open.id, nowIST());
   const r = await restoreAgent(open.id, agent.id, staffId, open.moState);
-  return { agent: agent.ivrName, ...r };
+  return { agent: agent.ivrName, ...r, kind: isShiftEndRow(open) ? "shift_start" : "break" };
 };
 
 // Every minute: retry failed restores. A break NEVER ends by itself any more -

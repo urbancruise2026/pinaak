@@ -192,11 +192,11 @@ export const logMissedAttempt = createAsyncThunk<
 
 export const startMyBreak = createAsyncThunk<
   BreakActionResult,
-  { agentId?: number; reason?: string },
+  { agentId?: number; reason?: string; endShift?: boolean },
   { rejectValue: string }
->("ivr/startMyBreak", async ({ agentId, reason }, { dispatch, rejectWithValue }) => {
+>("ivr/startMyBreak", async ({ agentId, reason, endShift }, { dispatch, rejectWithValue }) => {
   try {
-    const r = await api.postStartBreak(agentId, reason);
+    const r = await api.postStartBreak(agentId, reason, endShift);
     await dispatch(fetchMyBreak());
     return r;
   } catch (e) {

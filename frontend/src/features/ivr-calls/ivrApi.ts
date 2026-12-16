@@ -183,11 +183,13 @@ export const getMyBreak = async (): Promise<MyBreakState> => {
 export const postStartBreak = async (
   agentId: number | undefined,
   reason?: string,
+  endShift?: boolean,
 ): Promise<BreakActionResult> => {
   try {
     const { data } = await axiosInstance.post<ApiResponse<BreakActionResult>>("/ivr/breaks/start", {
       agentId,
       reason,
+      endShift: endShift === true,
     });
     return data.data;
   } catch (error: unknown) {

@@ -9,7 +9,7 @@ import type { TeamBreak } from "../ivr.types";
 // Polls GET /ivr/breaks/team every 6s; the first load only remembers who is
 // already on break (no toast), later new break ids show a toast for 20s.
 // Mount once next to <IvrCallPopup /> in the root layout.
-type Toast = { key: number; b: TeamBreak; count: number; level: string };
+type Toast = { key: number; b: TeamBreak; count: number; level: string; shiftEnd?: boolean };
 
 const TONE: Record<string, string> = {
   green: "border-green-400 bg-green-50 text-green-900",
@@ -21,6 +21,7 @@ const BreakNoticePopup: React.FC = () => {
   const [toasts, setToasts] = React.useState<Toast[]>([]);
   const [allowed, setAllowed] = React.useState(true);
   const seen = React.useRef<Set<number> | null>(null);
+  const seenOff = React.useRef<Set<number> | null>(null);
 
   React.useEffect(() => {
     if (!allowed) return;
@@ -33,12 +34,24 @@ const BreakNoticePopup: React.FC = () => {
         const ids = new Set(d.breaks.map((b) => b.breakId));
         if (seen.current === null) {
           seen.current = ids; // first load: do not announce old breaks
+          seenOff.current = new Set((d.offDuty ?? []).map((o) => o.breakId));
           return;
         }
         const fresh = d.breaks.filter((b) => !seen.current!.has(b.breakId));
         seen.current = ids;
-        if (fresh.length) {
-          const add = fresh.map((b) => ({ key: b.breakId, b, count: d.count, level: d.level }));
+        // agents who pressed End shift: "X ended the shift" (no crowd count, no warning colour)
+        const offIds = new Set((d.offDuty ?? []).map((o) => o.breakId));
+        const freshOff = seenOff.current === null ? [] : (d.offDuty ?? []).filter((o) => !seenOff.current!.has(o.breakId));
+        seenOff.current = offIds;
+        const offToasts: Toast[] = freshOff.map((o) => ({
+          key: o.breakId,
+          b: { breakId: o.breakId, agentId: o.agentId, agentName: o.agentName, startedAt: o.startedAt, status: "green", minutes: 0, slot: null, message: "" },
+          count: 0,
+          level: "none",
+          shiftEnd: true,
+        }));
+        if (fresh.length || offToasts.length) {
+          const add: Toast[] = [...fresh.map((b) => ({ key: b.breakId, b, count: d.count, level: d.level })), ...offToasts];
           setToasts((t) => [...t.filter((x) => !add.some((a) => a.key === x.key)), ...add].slice(-4));
           add.forEach((a) => setTimeout(() => setToasts((t) => t.filter((x) => x.key !== a.key)), 20000));
         }
@@ -58,7 +71,22 @@ const BreakNoticePopup: React.FC = () => {
   if (!toasts.length) return null;
   return (
     <div className="fixed right-4 top-24 z-[55] flex w-[320px] max-w-[calc(100vw-2rem)] flex-col gap-2">
-      {toasts.map(({ key, b, count, level }) => {
+      {toasts.map(({ key, b, count, level, shiftEnd }) => {
+        if (shiftEnd) {
+          return (
+            <div key={key} className="rounded-xl border-2 border-slate-300 bg-slate-50 p-3 text-slate-800 shadow-xl">
+              <div className="flex items-start gap-2">
+                <Coffee className="mt-0.5 h-4 w-4 shrink-0" />
+                <p className="min-w-0 flex-1 text-sm font-bold">
+                  {b.agentName} ended the shift <span className="text-xs font-normal">({b.startedAt.slice(11, 16)})</span>
+                </p>
+                <button type="button" aria-label="Close" onClick={() => setToasts((t) => t.filter((x) => x.key !== key))} className="rounded p-1 hover:bg-black/10">
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+          );
+        }
         const tone = level === "red" ? "red" : level === "orange" ? "orange" : b.status;
         return (
           <div key={key} className={`rounded-xl border-2 p-3 shadow-xl ${TONE[tone] ?? TONE.green}`}>

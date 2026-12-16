@@ -2,6 +2,7 @@ import { Router } from "express";
 import { verifyJWT } from "../../middlewares/auth.middleware.js";
 import { requireAccess, requireFull, requireManage, requireSuperAdmin } from "./ivr.access.js";
 import * as c from "./ivr.controller.js";
+import { getNightReport } from "./ivr.nightReport.js";
 
 const router = Router();
 
@@ -50,5 +51,6 @@ router.get("/debug/codes", requireSuperAdmin, c.debugCodes);
 router.get("/debug/webhook-events", requireSuperAdmin, c.debugWebhookEvents);
 router.post("/debug/learn-agent-phones", requireSuperAdmin, c.debugLearnAgentPhones);
 router.get("/debug/myoperator-users", requireSuperAdmin, c.debugMyOperatorUsers);
+router.get("/night-report", getNightReport);
 
 export default router;

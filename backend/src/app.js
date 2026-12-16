@@ -15,7 +15,13 @@ app.set("trust proxy", 1);
 // Health first: no CORS/helmet/body-parsing/auth overhead for probes
 app.use(["/health", "/api/v1/health"], healthRouter);
 
-app.use(helmet({ contentSecurityPolicy: false }));
+app.use(
+  helmet({
+    contentSecurityPolicy: false,
+    referrerPolicy: { policy: "strict-origin-when-cross-origin" },
+  }),
+);
+
 
 // Pages embedded via <iframe> on urbancruise.in need frame-ancestors test
 // of helmet's default X-Frame-Options: SAMEORIGIN, and need

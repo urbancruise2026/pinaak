@@ -38,6 +38,13 @@ import {
 } from "./leadForm";
 import type { LeadFormData, CustomerFields } from "./leadForm";
 
+// Current local time in the "YYYY-MM-DDTHH:mm" format datetime-local inputs use
+const nowLocal = () => {
+  const d = new Date();
+  d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
+  return d.toISOString().slice(0, 16);
+};
+
 const LeadsForm: React.FC = () => {
   const dispatch = useDispatch<AppDispatch>();
   const { countries } = useSelector((state: RootState) => state.country);
@@ -62,7 +69,7 @@ const LeadsForm: React.FC = () => {
       status: "-",
       pickupDateTime: new Date().toISOString().slice(0, 16),
       customerType: "Personal",
-      date: new Date().toISOString().slice(0, 16),
+      date: nowLocal(),
       days: DEFAULT_VALUES.days,
       smallbaggage: DEFAULT_VALUES.smallbaggage,
       mediumbaggage: DEFAULT_VALUES.mediumbaggage,
@@ -216,9 +223,9 @@ const LeadsForm: React.FC = () => {
     setValue("requirementVehicle", vehiclesList.join(", "));
   }, [vehicle1, vehicle2, vehicle3, qty1, qty2, qty3, setValue]);
 
-  // Set initial date
+  // Set initial date (current local time, editable by the agent)
   useEffect(() => {
-    setValue("date", new Date().toISOString().slice(0, 16));
+    setValue("date", nowLocal());
   }, [setValue]);
 
   // Debounce customer search term
@@ -332,7 +339,7 @@ const LeadsForm: React.FC = () => {
       status: "-",
       pickupDateTime: new Date().toISOString().slice(0, 16),
       customerType: "Personal",
-      date: new Date().toISOString().slice(0, 16),
+      date: nowLocal(),
       source: "",
       presales_id: currentUserId,
       countryName: "India",
