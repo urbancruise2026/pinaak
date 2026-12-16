@@ -124,17 +124,7 @@ export const getTripBookingsThunk = createAsyncThunk(
   },
 );
 
-// export const markWebsiteGacReadThunk = createAsyncThunk(
-//   "websiteGac/markRead",
-//   async (id: number, { rejectWithValue }) => {
-//     try {
-//       await markWebsiteGacReadApi(id);
-//       return id;
-//     } catch (error: any) {
-//       return rejectWithValue(error.message);
-//     }
-//   },
-// );
+
 
 export const markTripBookingReadThunk = createAsyncThunk(
   "website/markTripBookingRead",
@@ -249,14 +239,7 @@ const websiteGacSlice = createSlice({
         state.error = action.payload as string;
       })
 
-      // ================= MARK WEBSITE GAC READ =================
-      // .addCase(markWebsiteGacReadThunk.fulfilled, (state, action) => {
-      //   const lead = state.data.find((item) => item.id === action.payload);
-
-      //   if (lead) {
-      //     lead.is_read = 1;
-      //   }
-      // })
+      
       .addCase(markTripBookingReadThunk.fulfilled, (state, action) => {
         const item = state.tripBookings.find(
           (b: any) => b.id === action.payload,
