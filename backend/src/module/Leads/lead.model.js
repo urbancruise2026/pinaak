@@ -1,5 +1,6 @@
 import { hrmsPool, pool } from "../../config/mySqlDB.js";
 import { generateUUID } from "../../utils/uuid.js";
+import { fyMonthWhere, resolveFinancialYear } from "../../utils/financialYear.js";
 
 export const LEAD_TABLE = "leads";
 const safe = (value) => (value === undefined ? null : value);
@@ -382,9 +383,9 @@ export const getLeads = async (
   const limitNumber = parseInt(limit, 10);
   const offset = (pageNumber - 1) * limitNumber;
 
-  const now = new Date();
   const selectedMonth = month ? parseInt(month, 10) : null;
-  const selectedYear = year ? parseInt(year, 10) : now.getFullYear();
+  // year = Financial Year start year (2026 => 2026-27); default current FY
+  const selectedYear = resolveFinancialYear(year);
 
   // 🔹 CHANGED: search value clean karo
   const searchText = typeof search === "string" ? search.trim() : "";
@@ -401,10 +402,10 @@ export const getLeads = async (
   }
 
   if (selectedMonth) {
-    const startDate = new Date(selectedYear, selectedMonth - 1, 1);
-    const endDate = new Date(selectedYear, selectedMonth, 1);
-    whereClause += ` AND l.created_at >= ? AND l.created_at < ?`;
-    values.push(startDate, endDate);
+    // selectedMonth is 1-12 inside FY selectedYear (Jan-Mar => selectedYear + 1)
+    const createdFilter = fyMonthWhere("l.created_at", selectedYear, selectedMonth);
+    whereClause += ` AND ${createdFilter.clause}`;
+    values.push(...createdFilter.params);
   }
 
   if (cityIds && cityIds.length > 0) {

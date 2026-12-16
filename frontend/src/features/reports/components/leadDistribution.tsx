@@ -19,21 +19,19 @@ import {
 
 import employeeDistb from "@/assets/images/leaddstbimage.png";
 import { AllRegionZoneCityFilter } from "@/components/ui/AllRegionZoneCityFilter";
+import {
+  FY_MONTH_ORDER,
+  getCalendarYearForFyMonth,
+  getCurrentFinancialYear,
+  getCurrentMonthIST,
+  getMonthName,
+} from "@/lib/financialYear";
 
-const monthsList = [
-  { name: "Jan", num: 1 },
-  { name: "Feb", num: 2 },
-  { name: "Mar", num: 3 },
-  { name: "Apr", num: 4 },
-  { name: "May", num: 5 },
-  { name: "Jun", num: 6 },
-  { name: "Jul", num: 7 },
-  { name: "Aug", num: 8 },
-  { name: "Sep", num: 9 },
-  { name: "Oct", num: 10 },
-  { name: "Nov", num: 11 },
-  { name: "Dec", num: 12 },
-];
+// Financial-year order: April -> March
+const monthsList = FY_MONTH_ORDER.map((num) => ({
+  name: getMonthName(num).slice(0, 3),
+  num,
+}));
 
 const rowColors = [
   {
@@ -71,8 +69,9 @@ const tableCell =
   "border-b border-r border-white/80 px-1 py-2 text-center text-[14px] sm:text-sm whitespace-nowrap";
 
 export default function DailyLeadReport() {
-  const currentMonth = new Date().getMonth() + 1;
-  const currentYear = String(new Date().getFullYear());
+  const currentMonth = getCurrentMonthIST();
+  // year = Financial Year start year (2026 => FY 2026-27)
+  const currentYear = String(getCurrentFinancialYear());
 
   const [selectedMonthNum, setSelectedMonthNum] = useState(currentMonth);
   const [year, setYear] = useState(currentYear);
@@ -115,6 +114,11 @@ export default function DailyLeadReport() {
 
   const selectedMonthName =
     monthsList.find((month) => month.num === selectedMonthNum)?.name ?? "";
+  // e.g. "Mar 2027" for FY 2026-27 (Jan-Mar fall in the next calendar year)
+  const periodLabel = `${selectedMonthName} ${getCalendarYearForFyMonth(
+    Number(year),
+    selectedMonthNum,
+  )}`;
 
   // Preserve the existing loading state.
   if (distribution?.loading) {
@@ -145,7 +149,7 @@ export default function DailyLeadReport() {
               <h1 className="text-xl font-extrabold tracking-tight text-[#17365f] sm:text-2xl lg:text-3xl">
                 Leads Distribution PS
                 <span className="ml-2 text-indigo-600">
-                  — {selectedMonthName} {year}
+                  — {periodLabel}
                 </span>
               </h1>
 
@@ -228,8 +232,7 @@ export default function DailyLeadReport() {
           </h2>
 
           <p className="mt-1 text-sm text-slate-500">
-            No lead distribution data was found for {selectedMonthName}{" "}
-            {year} with the selected filters.
+            No lead distribution data was found for {periodLabel} with the selected filters.
           </p>
         </section>
       ) : (
@@ -250,7 +253,7 @@ export default function DailyLeadReport() {
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-2 rounded-xl border border-blue-100 bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-800">
                 <CalendarDays size={15} />
-                {selectedMonthName} {year}
+                {periodLabel}
               </span>
 
               <span className="inline-flex items-center gap-2 rounded-xl border border-teal-100 bg-teal-50 px-3 py-2 text-xs font-semibold text-teal-800">
@@ -461,7 +464,7 @@ export default function DailyLeadReport() {
 
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
             <p>
-              Showing {totalDays} days for {selectedMonthName} {year}.
+              Showing {totalDays} days for {periodLabel}.
             </p>
 
             <p className="font-medium">
@@ -489,7 +492,7 @@ export default function DailyLeadReport() {
                 </h3>
 
                 <p className="mt-1 text-xs text-slate-500">
-                  {selectedMonthName} {year}
+                  {periodLabel}
                 </p>
               </div>
 

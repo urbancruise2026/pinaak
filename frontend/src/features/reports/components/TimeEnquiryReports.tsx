@@ -4,6 +4,15 @@ import React, { useMemo, useState, useEffect } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import type { AppDispatch, RootState } from "@/store/store";
 import { fetchTimeEnquiry } from "../monthlyReportSlice";
+import {
+  FY_MONTH_ORDER,
+  formatFinancialYear,
+  getCurrentFinancialYear,
+  getCurrentMonthIST,
+  getDaysInFyMonth,
+  getMonthName,
+  listFinancialYears,
+} from "@/lib/financialYear";
 
 const timeSlots = [
   { label: "00:00-06:00", start: 0, end: 6 },
@@ -22,32 +31,24 @@ function getTimeSlotFromHour(hour: number): string {
   return "Unknown";
 }
 
-const months = [
-  { name: "JAN", index: 1 },
-  { name: "FEB", index: 2 },
-  { name: "MAR", index: 3 },
-  { name: "APR", index: 4 },
-  { name: "MAY", index: 5 },
-  { name: "JUN", index: 6 },
-  { name: "JUL", index: 7 },
-  { name: "AUG", index: 8 },
-  { name: "SEP", index: 9 },
-  { name: "OCT", index: 10 },
-  { name: "NOV", index: 11 },
-  { name: "DEC", index: 12 },
-];
+// Financial-year order: April -> March (index = calendar month number 1-12)
+const months = FY_MONTH_ORDER.map((index) => ({
+  name: getMonthName(index).slice(0, 3).toUpperCase(),
+  index,
+}));
 
-function getDaysInMonth(monthIndex: number, year: number) {
-  return new Date(year, monthIndex, 0).getDate();
+// year = Financial Year start year; Jan-Mar fall in the next calendar year
+function getDaysInMonth(monthIndex: number, fyYear: number) {
+  return getDaysInFyMonth(fyYear, monthIndex);
 }
 
 function getCurrentMonthName() {
-  const m = new Date().getMonth() + 1;
-  return months.find((x) => x.index === m)?.name || "JAN";
+  const m = getCurrentMonthIST();
+  return months.find((x) => x.index === m)?.name || "APR";
 }
 
 function getCurrentYear() {
-  return new Date().getFullYear().toString();
+  return getCurrentFinancialYear().toString();
 }
 
 interface TimeEnquiryRecord {
@@ -74,9 +75,9 @@ export default function MonthlyEnquiryReport() {
   const [year, setYear] = useState(getCurrentYear());
 
   const [compareMonth, setCompareMonth] = useState(() => {
-    const m = new Date().getMonth() + 1;
+    const m = getCurrentMonthIST();
     const prev = m === 1 ? 12 : m - 1;
-    return months.find((x) => x.index === prev)?.name || "DEC";
+    return months.find((x) => x.index === prev)?.name || "MAR";
   });
 
   useEffect(() => {
@@ -197,8 +198,6 @@ export default function MonthlyEnquiryReport() {
         );
 
   const hasAnyData = reportData && reportData.length > 0;
-  const currentMonthName = getCurrentMonthName();
-  const currentYear = getCurrentYear();
 
   if (loading) return <div className="p-6 text-2xl font-bold">Loading...</div>;
   if (error)
@@ -214,11 +213,24 @@ export default function MonthlyEnquiryReport() {
           <div className="flex items-center">
             <div className="pl-4 border-l-8 border-orange-500 bg-white px-3 rounded-md shadow-md">
               <h2 className="text-4xl font-bold text-left py-4 text-orange-600 p-2">
-                Time Enquiry Reports PS – {currentMonthName} {currentYear}
+                Time Enquiry Reports PS – {selectedMonth} FY {formatFinancialYear(year)}
               </h2>
             </div>
 
             <div className="flex gap-3 flex-wrap ml-auto">
+              <select
+                value={year}
+                onChange={(e) => setYear(e.target.value)}
+                className="border px-3 py-2 font-semibold"
+                aria-label="Financial Year"
+              >
+                {listFinancialYears({ count: 8, includeNext: true }).map((fy) => (
+                  <option key={fy.value} value={fy.value}>
+                    FY {fy.label}
+                  </option>
+                ))}
+              </select>
+
               <select
                 value={selectedMonth}
                 onChange={(e) => setSelectedMonth(e.target.value)}

@@ -14,8 +14,10 @@ import {
 import type { AppDispatch, RootState } from "@/store/store";
 import { fetchAgingReport } from "../monthlyReportSlice";
 import { AllRegionZoneCityFilter } from "@/components/ui/AllRegionZoneCityFilter";
+import { getCurrentFinancialYear } from "@/lib/financialYear";
 
-const CURRENT_YEAR = new Date().getFullYear();
+// Financial Year start year (2026 => FY 2026-27)
+const CURRENT_YEAR = getCurrentFinancialYear();
 
 const COLUMNS = [
   { label: "S.No.", icon: Hash, align: "text-center", w: "w-[84px]" },

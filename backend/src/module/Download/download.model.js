@@ -1,7 +1,10 @@
 import { pool } from "../../config/mySqlDB.js";
+import { getCalendarMonthRange } from "../../utils/financialYear.js";
 
+// `year` is the calendar year of `month` (controller resolves FY + month)
 export const getLeadReport = async (month, year) => {
   try {
+    const mr = getCalendarMonthRange(year, month);
     const query = `
       SELECT 
         l.id,
@@ -31,12 +34,12 @@ export const getLeadReport = async (month, year) => {
         l.updated_at
       FROM leads l
       LEFT JOIN customers c ON l.customer_id = c.id
-      WHERE MONTH(l.created_at) = ?
-      AND YEAR(l.created_at) = ?
+      WHERE l.created_at >= ?
+      AND l.created_at < ?
       ORDER BY l.id DESC
     `;
 
-    const [rows] = await pool.execute(query, [month, year]);
+    const [rows] = await pool.execute(query, [mr.startTime, mr.endTime]);
     if (!rows.length) return [];
 
     const userIds = [

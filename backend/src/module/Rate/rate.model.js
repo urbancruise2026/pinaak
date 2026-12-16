@@ -1,4 +1,9 @@
 import { pool, hrmsPool } from "../../config/mySqlDB.js";
+import {
+  fyMonthWhere,
+  fyWhere,
+  resolveFinancialYear,
+} from "../../utils/financialYear.js";
 
 const safe = (v) => (v === undefined ? null : v);
 
@@ -76,9 +81,9 @@ export const getAllRateQuotationModel = async (
     const limitNumber = parseInt(limit, 10) || 10;
     const offset = (pageNumber - 1) * limitNumber;
 
-    const now = new Date();
     const selectedMonth = month ? parseInt(month, 10) : null;
-    const selectedYear = year ? parseInt(year, 10) : now.getFullYear();
+    // year = Financial Year start year (2026 => 2026-27); default current FY
+    const selectedYear = resolveFinancialYear(year);
 
     let whereClause = `WHERE 1=1`;
     let values = [];
@@ -100,16 +105,11 @@ export const getAllRateQuotationModel = async (
     }
 
     // ── Month / Year filter ───────────────────────
-    if (selectedMonth) {
-      whereClause += ` 
-        AND MONTH(rq.created_at) = ? 
-        AND YEAR(rq.created_at) = ?
-      `;
-      values.push(selectedMonth, selectedYear);
-    } else {
-      whereClause += ` AND YEAR(rq.created_at) = ?`;
-      values.push(selectedYear);
-    }
+    const createdFilter = selectedMonth
+      ? fyMonthWhere("rq.created_at", selectedYear, selectedMonth)
+      : fyWhere("rq.created_at", selectedYear);
+    whereClause += ` AND ${createdFilter.clause}`;
+    values.push(...createdFilter.params);
 
     // ── Search filter ─────────────────────────────
     if (search && search.trim()) {
@@ -245,8 +245,9 @@ export const getAllRateQuotationModel = async (
       monthlyStatsWhereClause += ` AND rq.advisor_id IS NOT NULL`;
     }
 
-    monthlyStatsWhereClause += ` AND YEAR(rq.created_at) = ?`;
-    monthlyStatsValues.push(selectedYear);
+    const monthlyFy = fyWhere("rq.created_at", selectedYear);
+    monthlyStatsWhereClause += ` AND ${monthlyFy.clause}`;
+    monthlyStatsValues.push(...monthlyFy.params);
 
     const [monthlyStats] = await pool.query(
       `

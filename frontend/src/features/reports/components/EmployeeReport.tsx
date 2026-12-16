@@ -16,6 +16,7 @@ import {
   Crown,
 } from "lucide-react";
 import { AllRegionZoneCityFilter } from "@/components/ui/AllRegionZoneCityFilter";
+import { formatFinancialYear, getCurrentFinancialYear } from "@/lib/financialYear";
 
 const MONTH_MAP = {
   APR: 4,
@@ -50,7 +51,6 @@ const ALL_MONTHS = [
 // Trend chart uses the same fiscal order (APR -> MAR)
 const CHART_MONTHS = ALL_MONTHS;
 
-const AVAILABLE_YEARS = ["2023", "2024", "2025", "2026", "2027", "2028"];
 
 /* ---------- helpers for the smooth trend chart ---------- */
 type Pt = { x: number; y: number };
@@ -81,7 +81,10 @@ const CH_BASE = 106;
 
 const Empreport = () => {
   const dispatch = useDispatch<AppDispatch>();
-  const [selectedYear, setSelectedYear] = useState("2026");
+  // Financial Year start year (2026 => FY 2026-27); defaults to the current FY
+  const [selectedYear, setSelectedYear] = useState(
+    getCurrentFinancialYear().toString(),
+  );
   const [selectedRegion, setSelectedRegion] = useState("");
   const [selectedZone, setSelectedZone] = useState("");
   const [selectedCity, setSelectedCity] = useState("");
@@ -465,7 +468,7 @@ const Empreport = () => {
 
             <div className="min-w-0 flex-1">
               <h2 className="text-xl font-extrabold leading-tight text-slate-900 sm:text-2xl xl:text-[28px]">
-                Employee Performance TS – {selectedYear}
+                Employee Performance TS – FY {formatFinancialYear(selectedYear)}
               </h2>
               <div className="mt-1 flex items-center gap-3">
                 <span className="hidden h-1 w-16 shrink-0 rounded-full bg-emerald-500 sm:block" />
@@ -532,7 +535,7 @@ const Empreport = () => {
                 />
                 <div className="min-w-0">
                   <p className="text-[11px] text-slate-500">
-                    Total Leads Per Year
+                    Total Leads Per Financial Year
                   </p>
                   <p className="text-xl font-extrabold leading-tight text-slate-900">
                     {summary.totalLeads.toLocaleString()}
@@ -563,7 +566,7 @@ const Empreport = () => {
                     />
                   </span>
                   <p className="text-base font-extrabold text-slate-900">
-                    Yearly Lead Performance Trend ({selectedYear})
+                    Yearly Lead Performance Trend (FY {formatFinancialYear(selectedYear)})
                   </p>
                 </div>
                 <div className="flex items-center gap-3 text-[11px] text-slate-600">
@@ -778,7 +781,7 @@ const Empreport = () => {
               <div className="mb-2 flex items-center gap-2">
                 <Crown className="h-5 w-5 text-slate-800" aria-hidden="true" />
                 <p className="text-base font-extrabold text-slate-900">
-                  Yearly Leaders – {selectedYear}
+                  Yearly Leaders – FY {formatFinancialYear(selectedYear)}
                 </p>
               </div>
               <div className="flex items-stretch gap-2">
@@ -802,7 +805,7 @@ const Empreport = () => {
             {/* Modal Header */}
             <div className="mb-3 flex items-center justify-between px-1">
               <h3 className="text-lg font-bold text-emerald-700">
-                Employee Performance TS – {selectedYear}
+                Employee Performance TS – FY {formatFinancialYear(selectedYear)}
               </h3>
               <button
                 onClick={() => setShowImageModal(false)}
@@ -833,7 +836,7 @@ const Empreport = () => {
           <div className="flex flex-col items-center justify-center py-16">
             <Loader2 className="h-10 w-10 animate-spin text-emerald-700" />
             <p className="mt-3 text-sm font-medium text-slate-500">
-              Loading performance data for {selectedYear}...
+              Loading performance data for FY {formatFinancialYear(selectedYear)}...
             </p>
             <p className="mt-1 text-xs text-slate-400">
               Fetching reports for all months
@@ -1104,10 +1107,10 @@ const Empreport = () => {
               <BarChart3 className="h-8 w-8 text-slate-400" />
             </div>
             <p className="text-base font-semibold text-slate-500">
-              No data found for {selectedYear}
+              No data found for FY {formatFinancialYear(selectedYear)}
             </p>
             <p className="mt-1 text-sm text-slate-400">
-              Try selecting a different year
+              Try selecting a different financial year
             </p>
           </div>
         )}

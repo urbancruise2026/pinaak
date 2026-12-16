@@ -1,4 +1,9 @@
 import { hrmsPool, pool } from "../../config/mySqlDB.js";
+import {
+  fyMonthWhere,
+  fyWhere,
+  resolveFinancialYear,
+} from "../../utils/financialYear.js";
 
 export const findTravelAdvisorsByCityId = async (cityId) => {
   if (!cityId) throw new Error("City ID is required");
@@ -75,11 +80,10 @@ export const getLeadsByAdvisorId = async (
     const limitNumber = parseInt(limit, 10) || 10;
     const offset = (pageNumber - 1) * limitNumber;
 
-    const now = new Date();
-
     const selectedMonth = month ? parseInt(month, 10) : null;
 
-    const selectedYear = year ? parseInt(year, 10) : now.getFullYear();
+    // year = Financial Year start year (2026 => 2026-27); default current FY
+    const selectedYear = resolveFinancialYear(year);
 
     /* =====================================================
        BASE WHERE CLAUSE
@@ -299,20 +303,12 @@ export const getLeadsByAdvisorId = async (
        MONTH / YEAR FILTER
     ====================================================== */
 
-    if (selectedMonth) {
-      whereClause += `
-        AND MONTH(l.pickupDateTime) = ?
-        AND YEAR(l.pickupDateTime) = ?
-      `;
-
-      values.push(selectedMonth, selectedYear);
-    } else {
-      whereClause += `
-        AND YEAR(l.pickupDateTime) = ?
-      `;
-
-      values.push(selectedYear);
-    }
+    // month (1-12) inside the selected FY, or the whole FY (Apr -> Mar)
+    const pickupFilter = selectedMonth
+      ? fyMonthWhere("l.pickupDateTime", selectedYear, selectedMonth)
+      : fyWhere("l.pickupDateTime", selectedYear);
+    whereClause += ` AND ${pickupFilter.clause}`;
+    values.push(...pickupFilter.params);
 
     /* =====================================================
        CITY FILTER
@@ -551,11 +547,12 @@ export const getLeadsByAdvisorId = async (
       `;
     }
 
+    const monthlyFy = fyWhere("pickupDateTime", selectedYear);
     monthlyStatsWhereClause += `
-      AND YEAR(pickupDateTime) = ?
+      AND ${monthlyFy.clause}
     `;
 
-    monthlyStatsValues.push(selectedYear);
+    monthlyStatsValues.push(...monthlyFy.params);
 
     const [monthlyStats] = await pool.query(
       `
@@ -884,13 +881,8 @@ export const getSwapLeadsByAdvisorId = async (
   const safePage = Math.max(1, parseInt(page, 10) || 1);
   const offset = (safePage - 1) * safeLimit;
 
-  const now = new Date();
-
-  const parsedYear = parseInt(year, 10);
-  const selectedYear =
-    year !== null && year !== undefined && !Number.isNaN(parsedYear)
-      ? parsedYear
-      : now.getFullYear();
+  // year = Financial Year start year; default current FY
+  const selectedYear = resolveFinancialYear(year);
 
   const parsedMonth = parseInt(month, 10);
   const selectedMonth =
@@ -918,13 +910,11 @@ export const getSwapLeadsByAdvisorId = async (
     values.push(...safeCityIds);
   }
 
-  if (selectedMonth) {
-    whereClause += ` AND MONTH(l.pickupDateTime) = ? AND YEAR(l.pickupDateTime) = ?`;
-    values.push(selectedMonth, selectedYear);
-  } else {
-    whereClause += ` AND YEAR(l.pickupDateTime) = ?`;
-    values.push(selectedYear);
-  }
+  const pickupFilter = selectedMonth
+    ? fyMonthWhere("l.pickupDateTime", selectedYear, selectedMonth)
+    : fyWhere("l.pickupDateTime", selectedYear);
+  whereClause += ` AND ${pickupFilter.clause}`;
+  values.push(...pickupFilter.params);
 
   if (status && status.trim()) {
     whereClause += ` AND UPPER(l.status) = ?`;
@@ -1101,8 +1091,9 @@ export const getSwapLeadsByAdvisorId = async (
   const totalLeads = Object.values(statusCounts).reduce((a, b) => a + b, 0);
 
   // ─── Monthly Stats ─────────────────────────────────────────────────────
-  let monthlyWhere = `WHERE YEAR(l.pickupDateTime) = ?`;
-  let monthlyValues = [selectedYear];
+  const monthlyFy = fyWhere("l.pickupDateTime", selectedYear);
+  let monthlyWhere = `WHERE ${monthlyFy.clause}`;
+  let monthlyValues = [...monthlyFy.params];
 
   if (advisorFilterType === "single") {
     monthlyWhere += ` AND sl.new_advisor_id = ?`;

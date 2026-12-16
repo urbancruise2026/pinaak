@@ -9,6 +9,12 @@ import Image from "next/image";
 import { Eye, X, BarChart3, CalendarDays, Users } from "lucide-react";
 import employeeDate from "@/assets/images/empforstatus.png";
 import { AllRegionZoneCityFilter } from "@/components/ui/AllRegionZoneCityFilter";
+import {
+  formatFinancialYear,
+  getCurrentFinancialYear,
+  getCurrentMonthIST,
+  getDaysInFyMonth,
+} from "@/lib/financialYear";
 
 const MONTH_MAP: Record<string, number> = {
   JAN: 1,
@@ -25,10 +31,8 @@ const MONTH_MAP: Record<string, number> = {
   DEC: 12,
 };
 
+// Financial-year order: April -> March
 const ALL_MONTHS = [
-  "JAN",
-  "FEB",
-  "MAR",
   "APR",
   "MAY",
   "JUN",
@@ -38,6 +42,9 @@ const ALL_MONTHS = [
   "OCT",
   "NOV",
   "DEC",
+  "JAN",
+  "FEB",
+  "MAR",
 ];
 
 const STATUSES = ["new", "kyc", "rfq", "hot", "vehn", "lost", "book"];
@@ -94,15 +101,15 @@ const STATUS_W = 82;
 const Empreport = () => {
   const dispatch = useDispatch<AppDispatch>();
 
-  // ✅ Default: current year & current month
+  // Default: current Financial Year (start year, 2026 => FY 2026-27) & current month
   const [selectedYear, setSelectedYear] = useState(
-    new Date().getFullYear().toString(),
+    getCurrentFinancialYear().toString(),
   );
   const [selectedRegion, setSelectedRegion] = useState("");
   const [selectedZone, setSelectedZone] = useState("");
   const [selectedCity, setSelectedCity] = useState("");
   const [selectedMonth, setSelectedMonth] = useState(
-    ALL_MONTHS[new Date().getMonth()],
+    ALL_MONTHS.find((m) => MONTH_MAP[m] === getCurrentMonthIST()) ?? ALL_MONTHS[0],
   );
 
   const [loading, setLoading] = useState(false);
@@ -147,11 +154,11 @@ const Empreport = () => {
     dispatch,
   ]);
 
-  const daysInMonth = new Date(
+  // Jan-Mar belong to selected FY start year + 1 (leap-year safe)
+  const daysInMonth = getDaysInFyMonth(
     Number(selectedYear),
     MONTH_MAP[selectedMonth],
-    0,
-  ).getDate();
+  );
 
   const daysArray = Array.from({ length: daysInMonth }, (_, i) => i + 1);
 
@@ -183,7 +190,7 @@ const Empreport = () => {
             </div>
             <div className="min-w-0">
               <h2 className="text-xl font-extrabold leading-tight text-slate-900 sm:text-2xl">
-                Employee Performance PS – {selectedMonth} {selectedYear}
+                Employee Performance PS – {selectedMonth} FY {formatFinancialYear(selectedYear)}
               </h2>
               <p className="mt-0.5 text-xs text-slate-500 sm:text-sm">
                 Day-wise status counts for each adviser
@@ -253,7 +260,7 @@ const Empreport = () => {
           >
             <div className="mb-3 flex items-center justify-between px-1">
               <h3 className="text-lg font-bold text-indigo-700">
-                Employee Reports PS Chart – {selectedMonth} {selectedYear}
+                Employee Reports PS Chart – {selectedMonth} FY {formatFinancialYear(selectedYear)}
               </h3>
               <button
                 onClick={() => setShowImageModal(false)}
