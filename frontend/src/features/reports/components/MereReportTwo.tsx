@@ -5,6 +5,11 @@ import { useDispatch, useSelector } from "react-redux";
 import type { AppDispatch, RootState } from "@/store/store";
 import { fetchMonthlyReportTwo } from "../monthlyReportSlice";
 import { AllRegionZoneCityFilter } from "@/components/ui/AllRegionZoneCityFilter";
+import {
+  FY_MONTH_ORDER,
+  formatFinancialYear,
+  getCurrentFinancialYear,
+} from "@/lib/financialYear";
 
 const MONTHS = [
   "Jan", "Feb", "Mar", "Apr", "May", "Jun",
@@ -24,9 +29,8 @@ const formatNumber = (value: number) =>
   new Intl.NumberFormat("en-IN").format(value);
 
 export default function MonthlyEnquiryReportUI() {
-  const currentYear = new Date().getFullYear();
-
-  const [year, setYear] = useState(currentYear.toString());
+  // year = Financial Year start year (2026 => FY 2026-27)
+  const [year, setYear] = useState(getCurrentFinancialYear().toString());
   const [selectedRegion, setSelectedRegion] = useState("");
   const [selectedZone, setSelectedZone] = useState("");
   const [selectedCity, setSelectedCity] = useState("");
@@ -56,14 +60,11 @@ export default function MonthlyEnquiryReportUI() {
     [],
   );
 
-  const orderedMonths = useMemo(() => {
-    const currentMonthIndex = new Date().getMonth();
-
-    return [
-      ...MONTHS.slice(currentMonthIndex),
-      ...MONTHS.slice(0, currentMonthIndex),
-    ];
-  }, []);
+  // Financial-year order: April -> March (not rotated from the current month)
+  const orderedMonths = useMemo(
+    () => FY_MONTH_ORDER.map((month) => MONTHS[month - 1]),
+    [],
+  );
 
   const containers = useMemo(
     () => [orderedMonths.slice(0, 6), orderedMonths.slice(6, 12)],
@@ -172,7 +173,7 @@ export default function MonthlyEnquiryReportUI() {
             <div className="min-w-0">
               <h1 className="text-xl font-extrabold tracking-tight text-[#1c3768] sm:text-2xl">
                 Monthly Enquiry Report Two
-                <span className="ml-2 text-indigo-600">— {year}</span>
+                <span className="ml-2 text-indigo-600">— FY {formatFinancialYear(year)}</span>
               </h1>
 
               <p className="mt-1 text-sm font-medium text-slate-500">
@@ -253,7 +254,7 @@ export default function MonthlyEnquiryReportUI() {
           <div className="flex items-center gap-2 self-start rounded-xl border border-blue-100 bg-blue-50 px-3 py-2">
             <span className="h-2.5 w-2.5 rounded-full bg-indigo-500" />
             <span className="text-xs font-semibold text-blue-800">
-              Financial / Calendar Year: {year}
+              Financial Year: {formatFinancialYear(year)}
             </span>
           </div>
         </div>
@@ -387,7 +388,7 @@ export default function MonthlyEnquiryReportUI() {
 
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
           <p>
-            Showing the first six months in your existing month order.
+            Showing the first six months of the financial year (April – September).
           </p>
 
           <p className="font-medium">
@@ -407,7 +408,7 @@ export default function MonthlyEnquiryReportUI() {
 
             <div>
               <h2 className="text-lg font-extrabold text-[#1c3768] sm:text-xl">
-                Monthly Enquiry Report — {year}
+                Monthly Enquiry Report — FY {formatFinancialYear(year)}
               </h2>
 
               <p className="mt-1 text-xs text-slate-500">

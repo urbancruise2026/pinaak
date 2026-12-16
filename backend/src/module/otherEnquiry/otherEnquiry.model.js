@@ -1,5 +1,6 @@
 import { pool } from "../../config/mySqlDB.js";
 import { generateUUID } from "../../utils/uuid.js";
+import { fyMonthWhere, resolveFinancialYear } from "../../utils/financialYear.js";
 
 export const CALL_TYPES = ["JOB", "COMPANY", "VENDOR", "SERVICES", "OTHER"];
 export const ACTIONS = ["PRESALES", "HR", "OTHER"];
@@ -212,10 +213,11 @@ export const getOtherEnquiries = async ({
     values.push(status.toUpperCase());
   }
   if (month) {
-    const y = year ? parseInt(year, 10) : new Date().getFullYear();
-    const m = parseInt(month, 10);
-    where += ` AND created_at >= ? AND created_at < ?`;
-    values.push(new Date(y, m - 1, 1), new Date(y, m, 1));
+    // year = Financial Year start year; month 1-12 inside that FY
+    const fy = resolveFinancialYear(year);
+    const f = fyMonthWhere("created_at", fy, parseInt(month, 10));
+    where += ` AND ${f.clause}`;
+    values.push(...f.params);
   }
 
   const [[rows], [countRows]] = await Promise.all([

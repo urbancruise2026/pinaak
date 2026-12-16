@@ -7,8 +7,10 @@ import type { AppDispatch, RootState } from "@/store/store";
 import { fetchWebsiteToLeadAgingReport } from "../monthlyReportSlice";
 
 import { AllRegionZoneCityFilter } from "@/components/ui/AllRegionZoneCityFilter";
+import { getCurrentFinancialYear } from "@/lib/financialYear";
 
-const CURRENT_YEAR = new Date().getFullYear();
+// Financial Year start year (2026 => FY 2026-27)
+const CURRENT_YEAR = getCurrentFinancialYear();
 export interface WebsiteToLeadAgingItem {
   website_gac_id?: number | null;
   lead_id?: number | null;

@@ -1,6 +1,7 @@
 // services/leadsReportApi.ts
 import axiosInstance from "@/lib/axioInstance";
 import { baseApi } from "@/lib/commonApi";
+import { getCurrentFinancialYear, getCurrentMonthIST } from "@/lib/financialYear";
 
 // ─── Types ────────────────────────────────────────────────────────────
 
@@ -304,12 +305,10 @@ export const getLeadDistributionApi = async (
     const res = response?.data?.data;
     if (!res) throw new Error("Invalid response from server");
 
-    const now = new Date();
-
     return {
       success: res.success,
-      month: res.month ?? params.month ?? now.getMonth() + 1,
-      year: res.year ?? params.year ?? now.getFullYear(),
+      month: res.month ?? params.month ?? getCurrentMonthIST(),
+      year: res.year ?? params.year ?? getCurrentFinancialYear(),
       advisorId: params.advisorId != null ? Number(params.advisorId) : null,
       totalDaysInMonth: res.totalDaysInMonth ?? 0,
       data: Array.isArray(res.data) ? res.data : [],
@@ -353,12 +352,10 @@ export const getStatusWiseReportApi = async (
       throw new Error("Invalid response from server");
     }
 
-    const now = new Date();
-
     return {
       success: res.success,
-      month: res.month ?? params.month ?? now.getMonth() + 1,
-      year: res.year ?? params.year ?? now.getFullYear(),
+      month: res.month ?? params.month ?? getCurrentMonthIST(),
+      year: res.year ?? params.year ?? getCurrentFinancialYear(),
 
       data: Array.isArray(res.data) ? res.data : [],
 

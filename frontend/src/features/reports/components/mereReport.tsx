@@ -17,6 +17,11 @@ import {
 import Image from "next/image";
 import employee from "@/assets/images/monthyview.png";
 import { AllRegionZoneCityFilter } from "@/components/ui/AllRegionZoneCityFilter";
+import {
+  formatFinancialYear,
+  getCalendarYearForFyMonth,
+  getCurrentFinancialYear,
+} from "@/lib/financialYear";
 
 const getDaysInMonth = (year: number, month: number) => {
   return new Date(year, month + 1, 0).getDate();
@@ -71,15 +76,20 @@ const MONTH_NAME_TO_INDEX: { [key: string]: number } = {
   MAR: 2,
 };
 
-const getMonthsData = (year: number) => {
+// fyYear = Financial Year start year. Jan-Mar fall in fyYear + 1, so leap days
+// and Sunday positions must be computed with the real calendar year.
+const getMonthsData = (fyYear: number) => {
   return MONTH_NAMES.map((name) => {
     const monthIndex = MONTH_NAME_TO_INDEX[name];
-    const days = getDaysInMonth(year, monthIndex);
+    const monthNumber = MONTH_NAME_TO_NUMBER[name];
+    const calendarYear = getCalendarYearForFyMonth(fyYear, monthNumber);
+    const days = getDaysInMonth(calendarYear, monthIndex);
     return {
       name,
-      monthNumber: MONTH_NAME_TO_NUMBER[name],
+      monthNumber,
+      calendarYear,
       days,
-      firstDay: getFirstDayOfMonth(year, monthIndex),
+      firstDay: getFirstDayOfMonth(calendarYear, monthIndex),
     };
   });
 };
@@ -133,15 +143,9 @@ const isSunday = (year: number, monthIndex: number, day: number): boolean => {
   return new Date(year, monthIndex, day).getDay() === 0;
 };
 
-const now = new Date();
-const CURRENT_YEAR = now.getFullYear();
-
-const YEAR_OPTIONS = Array.from({ length: 5 }, (_, i) =>
-  (CURRENT_YEAR - 2 + i).toString(),
-);
-
 export default function MonthlyEnquiryReport() {
-  const [year, setYear] = useState(CURRENT_YEAR.toString());
+  // year = Financial Year start year (2026 => FY 2026-27)
+  const [year, setYear] = useState(getCurrentFinancialYear().toString());
   const [showImageModal, setShowImageModal] = useState(false);
   const [selectedRegion, setSelectedRegion] = useState("");
   const [selectedZone, setSelectedZone] = useState("");
@@ -241,7 +245,7 @@ export default function MonthlyEnquiryReport() {
 
             <div className="min-w-0 flex-1">
               <h2 className="text-xl font-extrabold leading-tight text-slate-900 sm:text-2xl">
-                Monthly Enquiry Report – {year}
+                Monthly Enquiry Report – FY {formatFinancialYear(year)}
               </h2>
               <p className="mt-0.5 text-sm text-slate-500">
                 Track your monthly enquiry performance at a glance
@@ -319,7 +323,7 @@ export default function MonthlyEnquiryReport() {
             {/* Modal Header */}
             <div className="mb-3 flex items-center justify-between px-1">
               <h3 className="text-lg font-bold text-indigo-700">
-                Employee Performance TS – {year}
+                Employee Performance TS – FY {formatFinancialYear(year)}
               </h3>
               <button
                 onClick={() => setShowImageModal(false)}
@@ -346,7 +350,7 @@ export default function MonthlyEnquiryReport() {
       {/* ── No Data Warning ── */}
       {(!apiData || apiData.length === 0) && !loading && (
         <div className="mb-4 rounded-2xl border border-amber-200 bg-amber-50 p-3 text-center font-medium text-amber-700">
-          ⚠️ No data found for year {year}
+          ⚠️ No data found for FY {formatFinancialYear(year)}
         </div>
       )}
 
@@ -413,7 +417,7 @@ export default function MonthlyEnquiryReport() {
                     {month.dailyData.map((value: number, i: number) => {
                       const dayNumber = i + 1;
                       const sunday = isSunday(
-                        Number(year),
+                        month.calendarYear,
                         monthIndex,
                         dayNumber,
                       );

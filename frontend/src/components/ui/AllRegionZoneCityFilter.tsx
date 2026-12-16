@@ -9,6 +9,7 @@ import {
   fetchRegions,
   fetchZones,
 } from "@/features/location/regionZoneCitySlice";
+import { listFinancialYears } from "@/lib/financialYear";
 type CityOption = {
   id: string;
   name: string;
@@ -147,10 +148,8 @@ export function AllRegionZoneCityFilter({
     return [];
   }, [cityOptions, selectedZone, citiesByZone, userCityNames, userCityIds]);
 
-  const yearOptions = useMemo(() => {
-    const currentYear = new Date().getFullYear();
-    return Array.from({ length: 8 }, (_, index) => currentYear - 2 + index);
-  }, []);
+  // Financial Year options (Apr-Mar). value = FY start year, label = "2026-27"
+  const yearOptions = useMemo(() => listFinancialYears({ count: 8, includeNext: true }), []);
 
   const selectClass =
     "w-full px-3 py-1 pr-10 text-sm font-semibold text-black bg-white border border-orange-500 rounded-full focus:border-orange-500 focus:outline-none focus:ring-1 focus:ring-orange-200 appearance-none cursor-pointer hover:border-orange-300 transition-all h-9";
@@ -238,10 +237,10 @@ export function AllRegionZoneCityFilter({
               onChange={(e) => onYearChange(e.target.value)}
               className={selectClass}
             >
-              <option value="">Year</option>
-              {yearOptions.map((year) => (
-                <option key={year} value={year}>
-                  {year}
+              <option value="">Financial Year</option>
+              {yearOptions.map((fy) => (
+                <option key={fy.value} value={fy.value}>
+                  {fy.label}
                 </option>
               ))}
             </select>

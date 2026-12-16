@@ -1,16 +1,13 @@
 import { getMonthlyEnquiry } from "./hoursreport.model.js";
+import {
+  getFinancialYearFromQuery,
+  formatFinancialYear,
+} from "../../utils/financialYear.js";
 
 export const monthlyEnquiryReport = async (req, res) => {
   try {
-    const year = req.query.year ? parseInt(req.query.year) : new Date().getFullYear();
-    
-
-    if (isNaN(year) || year < 2000 || year > 2100) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid year parameter"
-      });
-    }
+    // `year` / `fy` = Financial Year start year (2026 => FY 2026-27)
+    const year = getFinancialYearFromQuery(req.query);
 
   
     const data = await getMonthlyEnquiry(year);
@@ -19,12 +16,13 @@ export const monthlyEnquiryReport = async (req, res) => {
     res.json({
       success: true,
       year,
+      financialYear: formatFinancialYear(year),
       data: data || []
     });
 
   } catch (error) {
     console.error("❌ Report Controller Error:", error.message);
-    res.status(500).json({
+    res.status(error.statusCode || 500).json({
       success: false,
       message: "Server Error: " + error.message
     });

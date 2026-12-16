@@ -9,6 +9,7 @@ import {
   
   checkCustomerPhoneApi,
 } from "./leadApi";
+import { getCurrentFinancialYear, getCurrentMonthIST } from "@/lib/financialYear";
 
 interface StatusCounts {
   NEW: number;
@@ -55,7 +56,6 @@ interface LeadState {
   // dueReminderError: string | null;
 }
 
-const now = new Date();
 
 const initialState: LeadState = {
   leads: [],
@@ -67,8 +67,9 @@ const initialState: LeadState = {
   error: null,
   totalPages: 1,
 
-  selectedMonth: now.getMonth() + 1,
-  selectedYear: now.getFullYear(),
+  selectedMonth: getCurrentMonthIST(),
+  // Financial Year start year (2026 => FY 2026-27)
+  selectedYear: getCurrentFinancialYear(),
   selectedStatus: null,
   statusCounts: {
     NEW: 0,

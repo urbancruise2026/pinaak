@@ -19,6 +19,7 @@ import {
 } from "./accessApi";
 
 import type { LeadRecord } from "@/types/types";
+import { getCurrentFinancialYear, getCurrentMonthIST } from "@/lib/financialYear";
 
 interface HighPaxLeadsState {
   leads: HighPaxLead[];
@@ -153,8 +154,9 @@ const initialState: TravelAdvisorState = {
     totalPages: 1,
     hasNextPage: false,
 
-    selectedMonth: new Date().getMonth() + 1,
-    selectedYear: new Date().getFullYear(),
+    selectedMonth: getCurrentMonthIST(),
+    // Financial Year start year (2026 => FY 2026-27)
+    selectedYear: getCurrentFinancialYear(),
     selectedStatus: null,
 
     statusCounts: {
@@ -201,8 +203,9 @@ const initialState: TravelAdvisorState = {
     total: 0,
     totalPages: 1,
     hasNextPage: false,
-    selectedMonth: new Date().getMonth() + 1,
-    selectedYear: new Date().getFullYear(),
+    selectedMonth: getCurrentMonthIST(),
+    // Financial Year start year (2026 => FY 2026-27)
+    selectedYear: getCurrentFinancialYear(),
     selectedStatus: null,
     statusCounts: {
       NEW: 0,
