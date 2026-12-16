@@ -1,9 +1,11 @@
 import { pool } from "../../config/mySqlDB.js";
+import { FY_MONTH_ORDER, fyWhere } from "../../utils/financialYear.js";
 
 export const getAnnualReportData = async (year) => {
   try {
-
-    const months = [4, 5, 6, 7, 8, 9, 10, 11, 12, 1, 2, 3];
+    // `year` = FY start year. Months are returned Apr -> Mar.
+    const months = FY_MONTH_ORDER;
+    const fy = fyWhere("enquiryTime", year);
 
     // -----------------------------
     // DAYS QUERY
@@ -19,7 +21,7 @@ export const getAnnualReportData = async (year) => {
       SUM(CASE WHEN days > 10 THEN 1 ELSE 0 END) AS day_gt_10,
       COUNT(id) AS total
     FROM leads
-    WHERE YEAR(enquiryTime) = ?
+    WHERE ${fy.clause}
     GROUP BY MONTH(enquiryTime)
     `;
 
@@ -39,7 +41,7 @@ export const getAnnualReportData = async (year) => {
       SUM(CASE WHEN source='META' THEN 1 ELSE 0 END) AS meta_count,
       COUNT(id) AS total
     FROM leads
-    WHERE YEAR(enquiryTime) = ?
+    WHERE ${fy.clause}
     GROUP BY MONTH(enquiryTime)
     `;
 
@@ -59,13 +61,13 @@ export const getAnnualReportData = async (year) => {
       SUM(CASE WHEN passengerTotal > 50 THEN 1 ELSE 0 END) AS pax_gt_50,
       COUNT(id) AS total
     FROM leads
-    WHERE YEAR(enquiryTime) = ?
+    WHERE ${fy.clause}
     GROUP BY MONTH(enquiryTime)
     `;
 
-    const [daysRows] = await pool.execute(daysQuery, [year]);
-    const [sourceRows] = await pool.execute(sourceQuery, [year]);
-    const [paxRows] = await pool.execute(paxQuery, [year]);
+    const [daysRows] = await pool.execute(daysQuery, fy.params);
+    const [sourceRows] = await pool.execute(sourceQuery, fy.params);
+    const [paxRows] = await pool.execute(paxQuery, fy.params);
 
     const daysData = months.map((month) => {
       const r = daysRows.find((x) => x.month === month) || {};

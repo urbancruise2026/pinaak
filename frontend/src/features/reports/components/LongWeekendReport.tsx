@@ -5,6 +5,12 @@ import { fetchLongWeekendReport } from "../monthlyReportSlice";
 import { useAppDispatch, useAppSelector } from "@/hooks/useRedux";
 import { AllRegionZoneCityFilter } from "@/components/ui/AllRegionZoneCityFilter";
 import { CalendarDays, Users, TrendingUp } from "lucide-react";
+import {
+  formatFinancialYear,
+  getCalendarYearForFyMonth,
+  getCurrentFinancialYear,
+  getDaysInFyMonth,
+} from "@/lib/financialYear";
 
 const MONTHS: { label: string; month: number }[] = [
   { label: "APR", month: 4 },
@@ -98,9 +104,8 @@ const formatNumber = (value: number) =>
 export default function LongWeekendReport() {
   const dispatch = useAppDispatch();
 
-  const currentYear = new Date().getFullYear();
-
-  const [year, setYear] = useState<string>(currentYear.toString());
+  // year = Financial Year start year (2026 => FY 2026-27)
+  const [year, setYear] = useState<string>(getCurrentFinancialYear().toString());
   const [selectedRegion, setSelectedRegion] = useState("");
   const [selectedZone, setSelectedZone] = useState("");
   const [selectedCity, setSelectedCity] = useState("");
@@ -132,8 +137,11 @@ export default function LongWeekendReport() {
     return acc;
   }, {});
 
-  const isSunday = (year: number, month: number, day: number): boolean => {
-    return new Date(year, month - 1, day).getDay() === 0;
+  // Jan-Mar belong to the NEXT calendar year of the selected FY
+  const isSunday = (fyYear: number, month: number, day: number): boolean => {
+    return (
+      new Date(getCalendarYearForFyMonth(fyYear, month), month - 1, day).getDay() === 0
+    );
   };
 
   // Preserve the existing monthly total and average calculations.
@@ -196,7 +204,7 @@ export default function LongWeekendReport() {
             <div className="min-w-0">
               <h1 className="text-xl font-extrabold tracking-tight text-[#17365f] sm:text-2xl lg:text-3xl">
                 Long Weekend Report
-                <span className="ml-2 text-indigo-600">— {year}</span>
+                <span className="ml-2 text-indigo-600">— FY {formatFinancialYear(year)}</span>
               </h1>
 
               <div className="mt-2 flex items-center gap-2">
@@ -246,7 +254,7 @@ export default function LongWeekendReport() {
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-2 rounded-xl border border-blue-100 bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-800">
               <CalendarDays size={15} />
-              Financial Year: {year}
+              Financial Year: {formatFinancialYear(year)}
             </span>
 
             <span className="inline-flex items-center gap-2 rounded-xl border border-emerald-100 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800">
@@ -346,7 +354,7 @@ export default function LongWeekendReport() {
   const avg = monthStat.avg;
 
   const sunday = isSunday(Number(year), month, day);
-  const validDay = day <= new Date(Number(year), month, 0).getDate();
+  const validDay = day <= getDaysInFyMonth(Number(year), month);
 
   // Lead vs. month average
   const darkRed = avg > 0 && value >= avg * 1.5; // 50%+ above AVG

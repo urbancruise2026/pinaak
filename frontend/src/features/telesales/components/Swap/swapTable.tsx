@@ -40,6 +40,11 @@ import {
 } from "@/lib/socket/leadsocket";
 import { useAppSelector } from "@/hooks/useRedux";
 import { AllRegionZoneCityFilter } from "@/components/ui/AllRegionZoneCityFilter";
+import {
+  formatFinancialYear,
+  getFinancialYearOfDate,
+  listFinancialYears,
+} from "@/lib/financialYear";
 
 const CITY_OPTIONS = [
   "Delhi",
@@ -48,7 +53,11 @@ const CITY_OPTIONS = [
   "Varanasi",
   "Prayagraj",
 ] as const;
-const YEAR_OPTIONS = ["All", "2025", "2026", "2027", "2028"] as const;
+// Financial Year start years (value) - shown as "2026-27". "All" => backend default (current FY)
+const YEAR_OPTIONS: string[] = [
+  "All",
+  ...listFinancialYears({ count: 6, includeNext: true }).map((fy) => String(fy.value)),
+];
 
 const CITY_ID_MAP: Record<string, number> = {
   Delhi: 1,
@@ -81,7 +90,7 @@ export default function LeadsTable() {
   >("All");
   const [selectedMonth, setSelectedMonth] = useState<string | null>(null);
   const [yearFilter, setYearFilter] =
-    useState<(typeof YEAR_OPTIONS)[number]>("All");
+    useState<string>("All");
   const [selectedAdvisorId, setSelectedAdvisorId] = useState<number | null>(
     null,
   );
@@ -783,9 +792,13 @@ export default function LeadsTable() {
                   const isActive = selectedMonth === month.value;
                   const monthLeadCount = monthlyStats
                     .filter((stat) => {
-                      const [statYear, statMonth] = stat.month.split("-");
+                      // stat.month = "YYYY-MM" (calendar); match by Financial Year
+                      const [, statMonth] = stat.month.split("-");
                       const yearMatch =
-                        yearFilter === "All" ? true : statYear === yearFilter;
+                        yearFilter === "All"
+                          ? true
+                          : getFinancialYearOfDate(`${stat.month}-01`) ===
+                            Number(yearFilter);
                       return statMonth === month.value && yearMatch;
                     })
                     .reduce((sum, stat) => sum + Number(stat.leadCount), 0);
@@ -823,13 +836,13 @@ export default function LeadsTable() {
                 <select
                   value={yearFilter}
                   onChange={(e) =>
-                    setYearFilter(e.target.value as typeof yearFilter)
+                    setYearFilter(e.target.value)
                   }
                   className="px-3 h-9 text-sm font-semibold border rounded-lg shadow-sm border-slate-300 text-slate-700 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200"
                 >
                   {YEAR_OPTIONS.map((yr) => (
                     <option key={yr} value={yr}>
-                      {yr}
+                      {yr === "All" ? "All" : `FY ${formatFinancialYear(yr)}`}
                     </option>
                   ))}
                 </select>

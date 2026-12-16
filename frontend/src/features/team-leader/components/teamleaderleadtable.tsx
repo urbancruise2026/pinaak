@@ -29,6 +29,7 @@ import {
 } from "../../leads/types/LeadsTable/leadstabledata";
 
 import Pagination from "@/components/ui/pagination";
+import { getFinancialYearOfDate } from "@/lib/financialYear";
 
 const highlightAddressIfKeyword = (text: string): ReactNode => {
   if (!text || text === "—") return "—";
@@ -167,7 +168,7 @@ export default function LeadsTable() {
   const [cityFilter, setCityFilter] = useState<
     "All" | (typeof CITY_OPTIONS)[number]
   >("All");
-  const [yearFilter, setYearFilter] = useState<"All" | "2025" | "2026">("All");
+  const [yearFilter, setYearFilter] = useState<string>("All");
   const [selectedMonth, setSelectedMonth] = useState<string | null>(null);
   const [startMonth, setStartMonth] = useState("");
   const [endMonth, setEndMonth] = useState("");
@@ -717,8 +718,11 @@ export default function LeadsTable() {
       if (statusFilter !== "All" && lead.status !== statusFilter) return false;
       if (cityFilter !== "All" && lead.city !== cityFilter) return false;
       if (yearFilter !== "All") {
-        const leadYear = new Date(lead.date).getFullYear().toString();
-        if (leadYear !== yearFilter) return false;
+        // yearFilter = Financial Year start year (Apr-Mar)
+        const leadDate = new Date(lead.date);
+        if (isNaN(leadDate.getTime())) return false;
+        if (getFinancialYearOfDate(leadDate).toString() !== yearFilter)
+          return false;
       }
       if (selectedMonth) {
         const leadMonth = new Date(lead.date).getMonth() + 1;

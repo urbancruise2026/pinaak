@@ -7,21 +7,20 @@ import {
   getDownloadReportThunk,
   resetDownloadState,
 } from "@/features/download/downloadSlice";
+import {
+  FY_MONTH_ORDER,
+  formatFinancialYear,
+  getCalendarYearForFyMonth,
+  getCurrentFinancialYear,
+  getMonthName,
+  listFinancialYears,
+} from "@/lib/financialYear";
 
-const months = [
-  { value: "1", label: "January" },
-  { value: "2", label: "February" },
-  { value: "3", label: "March" },
-  { value: "4", label: "April" },
-  { value: "5", label: "May" },
-  { value: "6", label: "June" },
-  { value: "7", label: "July" },
-  { value: "8", label: "August" },
-  { value: "9", label: "September" },
-  { value: "10", label: "October" },
-  { value: "11", label: "November" },
-  { value: "12", label: "December" },
-];
+// Financial-year order: April -> March (value = calendar month number)
+const months = FY_MONTH_ORDER.map((m) => ({
+  value: String(m),
+  label: getMonthName(m),
+}));
 
 const reportTypes = [
   { value: "leads", label: "Leads" },
@@ -30,8 +29,8 @@ const reportTypes = [
   { value: "drivers", label: "Drivers" },
 ];
 
-const currentYear = new Date().getFullYear();
-const years = Array.from({ length: 5 }, (_, i) => currentYear - i);
+// Financial years, newest first. value = FY start year (2026 => 2026-27)
+const years = listFinancialYears({ count: 6 });
 
 // Toast Component
 const Toast = ({ toasts }: { toasts: any[] }) => (
@@ -111,7 +110,9 @@ const Download = () => {
   const { loading, reportData } = useSelector((state: any) => state.download);
 
   const [selectedMonth, setSelectedMonth] = useState("");
-  const [selectedYear, setSelectedYear] = useState("");
+  const [selectedYear, setSelectedYear] = useState(
+    String(getCurrentFinancialYear()),
+  );
   const [reportType, setReportType] = useState("leads");
   const [toasts, setToasts] = useState<any[]>([]);
 
@@ -130,7 +131,7 @@ const Download = () => {
     return () => {
       dispatch(resetDownloadState());
       setSelectedMonth("");
-      setSelectedYear("");
+      setSelectedYear(String(getCurrentFinancialYear()));
       setReportType("leads");
     };
   }, []);
@@ -142,7 +143,7 @@ const Download = () => {
 
   const fetchData = async () => {
     if (!selectedMonth || !selectedYear) {
-      showToast("Please select both month and year", "warning");
+      showToast("Please select both month and financial year", "warning");
       return;
     }
     try {
@@ -199,7 +200,7 @@ const Download = () => {
     link.setAttribute("href", url);
     link.setAttribute(
       "download",
-      `${reportType}_${selectedMonth}_${selectedYear}.csv`,
+      `${reportType}_${selectedMonthLabel ?? selectedMonth}_FY${formatFinancialYear(selectedYear)}.csv`,
     );
     document.body.appendChild(link);
     link.click();
@@ -287,17 +288,17 @@ const Download = () => {
 
             <div>
               <label className="block text-xs font-medium text-gray-500 uppercase tracking-wide mb-1.5">
-                Year
+                Financial Year
               </label>
               <select
                 value={selectedYear}
                 onChange={(e) => setSelectedYear(e.target.value)}
                 className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent bg-white"
               >
-                <option value="">Select year</option>
-                {years.map((year) => (
-                  <option key={year} value={year}>
-                    {year}
+                <option value="">Select financial year</option>
+                {years.map((fy) => (
+                  <option key={fy.value} value={fy.value}>
+                    {fy.label}
                   </option>
                 ))}
               </select>
@@ -385,7 +386,9 @@ const Download = () => {
             <div className="overflow-x-auto">
               <div className="flex items-center justify-between mb-3">
                 <h2 className="text-sm font-semibold text-gray-800 capitalize">
-                  {reportType} — {selectedMonthLabel} {selectedYear}
+                  {reportType} — {selectedMonthLabel}{" "}
+                  {getCalendarYearForFyMonth(Number(selectedYear), Number(selectedMonth))}{" "}
+                  (FY {formatFinancialYear(selectedYear)})
                 </h2>
                 <span className="text-xs bg-gray-100 text-gray-500 px-2.5 py-1 rounded-full border border-gray-200">
                   {reportData.length} records

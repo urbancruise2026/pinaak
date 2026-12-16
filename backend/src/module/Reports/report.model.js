@@ -1,4 +1,15 @@
 import { hrmsPool, pool } from "../../config/mySqlDB.js";
+import {
+  fyWhere,
+  getCalendarMonthRange,
+  getCurrentFinancialYear,
+  getDateParts,
+  getFinancialYearRange,
+} from "../../utils/financialYear.js";
+
+// "today" in IST (month 1-12 / calendar year) for report defaults
+const currentMonthIST = () => getDateParts(new Date()).month;
+const currentYearIST = () => getDateParts(new Date()).year;
 
 export const getMonthlyEnquiry = async (year, cityIds = []) => {
   try {
@@ -8,8 +19,10 @@ export const getMonthlyEnquiry = async (year, cityIds = []) => {
     let whereClause = `WHERE enquiryTime IS NOT NULL`;
     let values = [];
     if (year) {
-      whereClause += ` AND YEAR(enquiryTime) = ?`;
-      values.push(year);
+      // year = Financial Year start year (2026 => 1 Apr 2026 - 31 Mar 2027)
+      const fy = fyWhere("enquiryTime", year);
+      whereClause += ` AND ${fy.clause}`;
+      values.push(...fy.params);
     }
     if (cityIds && cityIds.length > 0) {
       const placeholders = cityIds.map(() => "?").join(",");
@@ -52,19 +65,20 @@ export const getMonthlyEnquiry = async (year, cityIds = []) => {
 };
 
 export const getLeadCountByDateForYear = async (
-  year = new Date().getFullYear(),
+  year = getCurrentFinancialYear(), // FY start year
 ) => {
   try {
+    const fy = fyWhere("enquiryTime", year);
     const [result] = await pool.execute(
       `SELECT 
         DATE(enquiryTime) as date,
         COUNT(*) as leadCount
        FROM leads
        WHERE 
-        YEAR(enquiryTime) = ?
+        ${fy.clause}
        GROUP BY DATE(enquiryTime)
        ORDER BY DATE(enquiryTime) ASC`,
-      [year],
+      fy.params,
     );
 
     if (result.length === 0) {
@@ -93,10 +107,12 @@ export const getLeadCountByDateForYear = async (
 };
 
 export const getPreSalesLeadAssignmentReport = async (cityIds, month, year) => {
-  month = month || new Date().getMonth() + 1;
-  year = year || new Date().getFullYear();
+  // `year` is the calendar year of `month` (controller converts FY + month).
+  month = month || currentMonthIST();
+  year = year || currentYearIST();
 
-  const totalDaysInMonth = new Date(year, month, 0).getDate();
+  const mr = getCalendarMonthRange(year, month);
+  const totalDaysInMonth = mr.daysInMonth;
 
   if (!cityIds || cityIds.length === 0) {
     return { success: false, message: "No cities assigned to this user" };
@@ -139,8 +155,8 @@ export const getPreSalesLeadAssignmentReport = async (cityIds, month, year) => {
       SUM(CASE WHEN l.status = 'Book' THEN 1 ELSE 0 END) AS booked_leads
    FROM leads l
    WHERE 
-      MONTH(l.enquiryTime) = ?
-      AND YEAR(l.enquiryTime) = ?
+      l.enquiryTime >= ?
+      AND l.enquiryTime < ?
       AND l.advisor_id IN (${advisorPlaceholders})
       AND l.city_id IN (${cityPlaceholders})
    GROUP BY 
@@ -149,7 +165,7 @@ export const getPreSalesLeadAssignmentReport = async (cityIds, month, year) => {
    ORDER BY 
       l.advisor_id ASC,
       DAY(l.enquiryTime) ASC`,
-    [month, year, ...advisorIds, ...cityIds],
+    [mr.startTime, mr.endTime, ...advisorIds, ...cityIds],
   );
 
   // Step 4 — Har adviser ka base structure
@@ -239,8 +255,9 @@ export const getMonthlyStatusWiseReport = async (
   year,
   advisorId = null,
 ) => {
-  month = month || new Date().getMonth() + 1;
-  year = year || new Date().getFullYear();
+  // `year` is the calendar year of `month` (controller converts FY + month).
+  month = month || currentMonthIST();
+  year = year || currentYearIST();
 
   let advisors = [];
 
@@ -291,7 +308,8 @@ export const getMonthlyStatusWiseReport = async (
   const cityPlaceholders = cityIds.map(() => "?").join(",");
   // ---------------- STATUS WISE LEADS ----------------
   let whereCity = "";
-  let params = [month, year, ...advisorIds];
+  const mr = getCalendarMonthRange(year, month);
+  let params = [mr.startTime, mr.endTime, ...advisorIds];
 
   if (cityIds && cityIds.length > 0) {
     const cityPlaceholders = cityIds.map(() => "?").join(",");
@@ -306,8 +324,8 @@ export const getMonthlyStatusWiseReport = async (
       COUNT(l.id) AS total
    FROM leads l
    WHERE
-      MONTH(l.pickupDateTime) = ?
-      AND YEAR(l.pickupDateTime) = ?
+      l.pickupDateTime >= ?
+      AND l.pickupDateTime < ?
       AND l.advisor_id IN (${advisorPlaceholders})
       ${whereCity}
    GROUP BY
@@ -389,12 +407,12 @@ export const getTimeEnquiryReport = async (year) => {
         HOUR(enquiryTime) AS hour,
         COUNT(id) AS total
       FROM leads
-      WHERE YEAR(enquiryTime) = ?
+      WHERE ${fyWhere("enquiryTime", year).clause}
       GROUP BY MONTH(enquiryTime), DAY(enquiryTime), HOUR(enquiryTime)
       ORDER BY month, day, hour
     `;
 
-    const [rows] = await pool.execute(query, [year]);
+    const [rows] = await pool.execute(query, fyWhere("enquiryTime", year).params);
 
     return rows;
   } catch (error) {
@@ -404,10 +422,12 @@ export const getTimeEnquiryReport = async (year) => {
 };
 
 export const getMonthlyDateWiseStatusReport = async (cityIds, month, year) => {
-  month = month || new Date().getMonth() + 1;
-  year = year || new Date().getFullYear();
+  // `year` is the calendar year of `month` (controller converts FY + month).
+  month = month || currentMonthIST();
+  year = year || currentYearIST();
 
-  const totalDaysInMonth = new Date(year, month, 0).getDate();
+  const mr = getCalendarMonthRange(year, month);
+  const totalDaysInMonth = mr.daysInMonth;
 
   if (!cityIds || cityIds.length === 0) {
     return {
@@ -457,8 +477,8 @@ export const getMonthlyDateWiseStatusReport = async (cityIds, month, year) => {
       l.status,
       COUNT(l.id) AS total
    FROM leads l
-   WHERE MONTH(l.enquiryTime) = ?
-     AND YEAR(l.enquiryTime) = ?
+   WHERE l.enquiryTime >= ?
+     AND l.enquiryTime < ?
      AND l.advisor_id IN (${advisorPlaceholders})
      AND l.city_id IN (${cityPlaceholders})
    GROUP BY
@@ -468,7 +488,7 @@ export const getMonthlyDateWiseStatusReport = async (cityIds, month, year) => {
    ORDER BY
      l.advisor_id ASC,
      DAY(l.enquiryTime) ASC`,
-    [month, year, ...advisorIds, ...cityIds],
+    [mr.startTime, mr.endTime, ...advisorIds, ...cityIds],
   );
 
   // ---------------- CREATE ADVISOR STRUCTURE ----------------
@@ -599,13 +619,14 @@ export const getLongWeekendReport = async (year, cityIds = []) => {
         DAY(pickupDateTime)   AS day,
         COUNT(id)             AS total
       FROM leads
-      WHERE YEAR(pickupDateTime) = ?
+      WHERE ${fyWhere("pickupDateTime", parsedYear).clause}
       ${hasCityFilter ? `AND city_id IN (${cityIds.map(() => "?").join(", ")})` : ""}
       GROUP BY MONTH(pickupDateTime), DAY(pickupDateTime)
       ORDER BY month, day
     `;
 
-    const params = hasCityFilter ? [parsedYear, ...cityIds] : [parsedYear];
+    const fyParams = fyWhere("pickupDateTime", parsedYear).params;
+    const params = hasCityFilter ? [...fyParams, ...cityIds] : fyParams;
     const [rows] = await pool.execute(query, params);
 
     const monthMap = {};
@@ -656,8 +677,10 @@ export const getMonthlyReportTwo = async (year, cityIds = []) => {
     let values = [];
 
     if (year) {
-      whereClause += ` AND YEAR(enquiryTime) = ?`;
-      values.push(year);
+      // year = Financial Year start year (2026 => 1 Apr 2026 - 31 Mar 2027)
+      const fy = fyWhere("enquiryTime", year);
+      whereClause += ` AND ${fy.clause}`;
+      values.push(...fy.params);
     }
     if (cityIds && cityIds.length > 0) {
       const placeholders = cityIds.map(() => "?").join(",");
@@ -766,8 +789,9 @@ export const getAgingReport = async (year, cityIds = []) => {
     const values = [];
 
     if (year) {
-      whereClause += ` AND YEAR(l.created_at) = ?`;
-      values.push(year);
+      const fy = fyWhere("l.created_at", year, { utc: true });
+      whereClause += ` AND ${fy.clause}`;
+      values.push(...fy.params);
     }
 
     if (cityIds && cityIds.length > 0) {
@@ -856,8 +880,11 @@ export const getAgingReport = async (year, cityIds = []) => {
 
 export const getWebsiteToLeadAgingReport = async (year) => {
   try {
-    const startDate = `${year}-01-01 00:00:00`;
-    const endDate = `${Number(year) + 1}-01-01 00:00:00`;
+    // website_gac.created_at is UTC; FY boundaries are midnight IST
+    const { startTime: startDate, endTime: endDate } = getFinancialYearRange(
+      year,
+      { utc: true },
+    );
 
 
     /*

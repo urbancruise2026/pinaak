@@ -34,10 +34,12 @@ const getTravelAdvisorsByCityId = asyncHandler(async (req, res) => {
     .status(200)
     .json(new ApiResponse(200, users, "Travel Advisors fetched successfully"));
 });
-
+//git status buils
+//hello
 const assignTravelAdvisor = asyncHandler(async (req, res) => {
   const { leadId } = req.params;
   const { travelAdvisorId } = req.body;
+  console.log(leadId);
 
   if (!travelAdvisorId) {
     throw new ApiError(400, "travelAdvisorId is required");

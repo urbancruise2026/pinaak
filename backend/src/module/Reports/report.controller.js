@@ -10,7 +10,11 @@ import {
   getTimeEnquiryReport,
   getWebsiteToLeadAgingReport,
 } from "./report.model.js";
-import { ApiError } from "../../utils/ApiError.js";
+import {
+  formatFinancialYear,
+  getFinancialYearFromQuery,
+  resolveFyMonth,
+} from "../../utils/financialYear.js";
 import { ApiResponse } from "../../utils/ApiResponse.js";
 import { asyncHandler } from "../../utils/asyncHandler.js";
 import { hrmsPool } from "../../config/mySqlDB.js";
@@ -18,10 +22,8 @@ import { getCityIdsByZoneIds } from "./report.service.js";
 import { findZoneCityRegion } from "../Assign/assign.service.js";
 
 export const monthlyEnquiryReport = asyncHandler(async (req, res) => {
-  const year = req.query.year ? parseInt(req.query.year) : null;
-  if (year !== null && (isNaN(year) || year < 2000 || year > 2100)) {
-    throw new ApiError(400, "Invalid year parameter");
-  }
+  // `year` / `fy` = Financial Year start year; omitted => all years
+  const year = getFinancialYearFromQuery(req.query, { defaultToCurrent: false });
 
   const { cityIds: scopedCityIds } = await findZoneCityRegion(req);
 
@@ -34,7 +36,11 @@ export const monthlyEnquiryReport = asyncHandler(async (req, res) => {
     .json(
       new ApiResponse(
         200,
-        { year: year ?? "all", data: data || [] },
+        {
+          year: year ?? "all",
+          financialYear: year ? formatFinancialYear(year) : "all",
+          data: data || [],
+        },
         "Monthly enquiry report fetched successfully",
       ),
     );
@@ -42,61 +48,80 @@ export const monthlyEnquiryReport = asyncHandler(async (req, res) => {
 
 export const getLeadCountByAdviserForMonthController = asyncHandler(
   async (req, res) => {
-    const { month, year } = req.query;
+    // year = Financial Year start year; month 1-12 (Jan-Mar fall in FY year + 1)
+    const fyMonth = resolveFyMonth(req.query.month, req.query.year ?? req.query.fy);
 
     const { cityIds } = await findZoneCityRegion(req);
 
     const data = await getPreSalesLeadAssignmentReport(
       cityIds,
-      month ? Number(month) : undefined,
-      year ? Number(year) : undefined,
+      fyMonth.month,
+      fyMonth.calendarYear,
     );
 
-    return res.status(200).json(new ApiResponse(200, data, "Success"));
+    return res
+      .status(200)
+      .json(
+        new ApiResponse(
+          200,
+          {
+            ...data,
+            year: fyMonth.financialYear, // FY start year (API contract)
+            calendarYear: data.year,
+            financialYear: formatFinancialYear(fyMonth.financialYear),
+          },
+          "Success",
+        ),
+      );
   },
 );
 
 export const getMonthlyStatusWiseReportController = asyncHandler(
   async (req, res) => {
-    const { month, year } = req.query;
+    const fyMonth = resolveFyMonth(req.query.month, req.query.year ?? req.query.fy);
 
     const { advisorId: scopeAdvisorId = null, cityIds = [] } =
       await findZoneCityRegion(req);
 
     const result = await getMonthlyStatusWiseReport(
       cityIds,
-      month ? Number(month) : undefined,
-      year ? Number(year) : undefined,
+      fyMonth.month,
+      fyMonth.calendarYear,
       scopeAdvisorId,
     );
 
-    return res.status(200).json(new ApiResponse(200, result, "Success"));
+    return res
+      .status(200)
+      .json(
+        new ApiResponse(
+          200,
+          {
+            ...result,
+            year: fyMonth.financialYear, // FY start year (API contract)
+            calendarYear: result.year,
+            financialYear: formatFinancialYear(fyMonth.financialYear),
+          },
+          "Success",
+        ),
+      );
   },
 );
 
 export const timeEnquiryReport = async (req, res) => {
   try {
-    const year = req.query.year
-      ? parseInt(req.query.year)
-      : new Date().getFullYear();
-
-    if (isNaN(year) || year < 2000 || year > 2100) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid year parameter",
-      });
-    }
+    const year = getFinancialYearFromQuery(req.query);
 
     const data = await getTimeEnquiryReport(year);
 
     res.json({
       success: true,
       year,
+      financialYear: formatFinancialYear(year),
       data: data || [],
     });
   } catch (error) {
     console.error("❌ Time Enquiry Controller Error:", error.message);
-    res.status(500).json({
+    res.status(error.statusCode || 500).json({
       success: false,
       message: "Server Error: " + error.message,
     });
@@ -105,31 +130,27 @@ export const timeEnquiryReport = async (req, res) => {
 
 export const getMonthlyDateWiseStatusReportController = asyncHandler(
   async (req, res) => {
-    const { month, year } = req.query;
+    const fyMonth = resolveFyMonth(req.query.month, req.query.year ?? req.query.fy);
 
     const { cityIds } = await findZoneCityRegion(req);
 
     const result = await getMonthlyDateWiseStatusReport(
       cityIds,
-      month ? Number(month) : undefined,
-      year ? Number(year) : undefined,
+      fyMonth.month,
+      fyMonth.calendarYear,
     );
 
     return res.status(200).json({
       success: true,
+      year: fyMonth.financialYear, // FY start year (API contract)
+      financialYear: formatFinancialYear(fyMonth.financialYear),
       data: result,
     });
   },
 );
 
 export const longWeekendReport = asyncHandler(async (req, res) => {
-  const year = req.query.year
-    ? parseInt(req.query.year)
-    : new Date().getFullYear();
-
-  if (isNaN(year) || year < 2000 || year > 2100) {
-    throw new ApiError(400, "Invalid year parameter");
-  }
+  const year = getFinancialYearFromQuery(req.query);
   const { cityIds } = await findZoneCityRegion(req);
 
   const data = await getLongWeekendReport(year, cityIds);
@@ -139,18 +160,15 @@ export const longWeekendReport = asyncHandler(async (req, res) => {
     .json(
       new ApiResponse(
         200,
-        { year, data: data || [] },
+        { year, financialYear: formatFinancialYear(year), data: data || [] },
         "Long weekend report fetched successfully",
       ),
     );
 });
 
 export const monthlyreporttwo = asyncHandler(async (req, res) => {
-  const year = req.query.year ? parseInt(req.query.year) : null;
-
-  if (year !== null && (isNaN(year) || year < 2000 || year > 2100)) {
-    throw new ApiError(400, "Invalid year parameter");
-  }
+  // `year` / `fy` = Financial Year start year; omitted => all years
+  const year = getFinancialYearFromQuery(req.query, { defaultToCurrent: false });
 
   const { cityIds } = await findZoneCityRegion(req);
 
@@ -161,20 +179,18 @@ export const monthlyreporttwo = asyncHandler(async (req, res) => {
     .json(
       new ApiResponse(
         200,
-        { year: year ?? "all", data: data || [] },
+        {
+          year: year ?? "all",
+          financialYear: year ? formatFinancialYear(year) : "all",
+          data: data || [],
+        },
         "Monthly report two fetched successfully",
       ),
     );
 });
 
 export const getAgingReportController = asyncHandler(async (req, res) => {
-  const year = req.query.year
-    ? parseInt(req.query.year)
-    : new Date().getFullYear();
-
-  if (isNaN(year) || year < 2000 || year > 2100) {
-    throw new ApiError(400, "Invalid year parameter");
-  }
+  const year = getFinancialYearFromQuery(req.query);
 
   const { cityIds: scopedCityIds } = await findZoneCityRegion(req);
 
@@ -192,13 +208,7 @@ export const getAgingReportController = asyncHandler(async (req, res) => {
 
 export const getWebsiteToLeadAgingReportController = asyncHandler(
   async (req, res) => {
-    const year = req.query.year
-      ? parseInt(req.query.year)
-      : new Date().getFullYear();
-
-    if (isNaN(year) || year < 2000 || year > 2100) {
-      throw new ApiError(400, "Invalid year parameter");
-    }
+    const year = getFinancialYearFromQuery(req.query);
 
     const { cityIds: scopedCityIds } = await findZoneCityRegion(req);
 

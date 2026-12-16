@@ -10,6 +10,7 @@ import { useSelector } from "react-redux";
 import { RootState } from "@/store/store";
 import { fetchLeads } from "@/features/leads/leadSlice";
 import { ZEN_SERIF, ZenMonthPill } from "./ZenBadges";
+import { getCurrentFinancialYear } from "@/lib/financialYear";
 
 export interface SearchFiltersProps {
   searchTerm: string;
@@ -208,7 +209,7 @@ export function LeadSearchFilters({
             page: 1,
             search: value,
             ...(selectedMonth
-              ? { month: Number(selectedMonth), year: new Date().getFullYear() }
+              ? { month: Number(selectedMonth), year: getCurrentFinancialYear() }
               : {}),
           }),
         );
@@ -232,7 +233,7 @@ export function LeadSearchFilters({
           fetchLeads({
             page: 1,
             month: Number(month),
-            year: new Date().getFullYear(),
+            year: getCurrentFinancialYear(),
             search: searchTerm || undefined,
           }),
         );

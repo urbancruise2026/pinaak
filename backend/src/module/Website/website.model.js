@@ -523,8 +523,6 @@ export const updateWebsiteGacAction = async (id, action, userCities = []) => {
       );
     }
 
-    // user ki apni cities (Gurgaon -> gurgaon + gurugram dono)
-    // + "india" leads sabko dikhti hain, isliye sab update kar sakte hain
     const allowedCities = [
       ...new Set([...buildAllowedCities(userCities), "india"]),
     ];

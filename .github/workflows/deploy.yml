@@ -29,7 +29,6 @@ jobs:
           cache-dependency-path: |
             frontend/package-lock.json
             backend/package-lock.json
-
       # ---------- Frontend: build the website into frontend/out ----------
       - name: Install frontend packages
         working-directory: frontend
@@ -63,7 +62,6 @@ jobs:
             backend/package.json backend/package-lock.json backend/src \
             frontend/out
           ls -lh release.tar.gz
-
       # ---------- Send it to the server ----------
       - name: Set up SSH key
         run: |
@@ -73,7 +71,6 @@ jobs:
           chmod 600 ~/.ssh/deploy_key
           echo "${{ secrets.VPS_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
           chmod 644 ~/.ssh/known_hosts
-
       - name: Deploy to server
         run: |
           ssh -i ~/.ssh/deploy_key \
@@ -81,7 +78,6 @@ jobs:
               -o ServerAliveInterval=30 \
               "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}" \
               "${{ github.sha }}" < release.tar.gz
-
       - name: Remove SSH key
         if: always()
         run: rm -f ~/.ssh/deploy_key

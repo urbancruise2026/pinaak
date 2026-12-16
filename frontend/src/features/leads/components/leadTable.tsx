@@ -43,6 +43,7 @@ import {
   listenToPresalesLeads,
   removeLeadListeners,
 } from "@/lib/socket/leadsocket";
+import { getFinancialYearOfDate } from "@/lib/financialYear";
 
 const monthLabel = (m: { value: unknown; label?: unknown }) =>
   String(m.label ?? m.value);
@@ -83,7 +84,7 @@ export default function LeadsTable() {
   const [cityFilter, setCityFilter] = useState<
     "All" | (typeof CITY_OPTIONS)[number]
   >("All");
-  const [yearFilter, setYearFilter] = useState<"All" | "2025" | "2026">("All");
+  const [yearFilter, setYearFilter] = useState<string>("All");
   const [selectedMonth, setSelectedMonth] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState("");
   const [startMonth, setStartMonth] = useState("");
@@ -476,8 +477,11 @@ export default function LeadsTable() {
 
       // ── Year ────────────────────────────────────────────────────────────────
       if (yearFilter !== "All") {
-        const leadYear = new Date(lead.date).getFullYear().toString();
-        if (leadYear !== yearFilter) return false;
+        // yearFilter = Financial Year start year (Apr-Mar)
+        const leadDate = new Date(lead.date);
+        if (isNaN(leadDate.getTime())) return false;
+        if (getFinancialYearOfDate(leadDate).toString() !== yearFilter)
+          return false;
       }
 
       // ── Month (enquiry date) ─────────────────────────────────────────────────
