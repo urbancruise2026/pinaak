@@ -6,9 +6,15 @@ import { formatDuration } from "../ivr.utils";
 import { Empty, TH, TableShell, useIvrState } from "./shared";
 
 const n = (v: number) => Number(v || 0).toLocaleString("en-IN");
-// Light share next to a number: "3 27%" (whole percent, no decimals)
-const Share: React.FC<{ v: number; sum: number }> = ({ v, sum }) =>
-  sum > 0 ? <span className="ml-1 text-[11px] font-medium text-slate-400">{Math.round((v / sum) * 100)}%</span> : null;
+// Number + share in fixed-width columns so every row lines up: "  3   27%"
+const NumShare: React.FC<{ v: number; sum: number; total?: boolean }> = ({ v, sum, total }) => (
+  <span className="inline-flex items-baseline justify-end gap-1.5 tabular-nums">
+    <span className="min-w-[2.5rem] text-right">{n(v)}</span>
+    <span className="min-w-[2.5rem] text-right text-[12px] font-semibold text-black">
+      {sum > 0 ? `${total ? 100 : Math.round((v / sum) * 100)}%` : ""}
+    </span>
+  </span>
+);
 
 const pct = (part: number, whole: number) => (whole > 0 ? `${Math.round((part / whole) * 100)}%` : "0%");
 
@@ -77,7 +83,7 @@ const SquareTile: React.FC<{
       </span>
       <p className={`relative mt-1.5 text-xs font-semibold ${g ? "text-emerald-700" : "text-red-700"}`}>{label}</p>
       <p className={`relative text-3xl font-black leading-tight sm:text-4xl ${g ? "text-emerald-800" : "text-red-700"}`}>{n(value)}</p>
-      <p className={`relative text-[11px] ${g ? "text-emerald-700/80" : "text-red-700/80"}`}>{sub}</p>
+      <p className={`relative text-[12px] ${g ? "text-emerald-700/80" : "text-red-700/80"}`}>{sub}</p>
     </div>
   );
 };
@@ -102,13 +108,13 @@ const HourChart: React.FC<{
   const base = tone === "blue" ? "bg-blue-300 group-hover:bg-blue-400" : "bg-violet-200 group-hover:bg-violet-300";
   const miss = tone === "blue" ? "bg-red-400" : "bg-violet-500";
   const btn = (on: boolean) =>
-    `rounded-md px-2 py-0.5 text-[11px] font-semibold ${on ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-800"}`;
+    `rounded-md px-2 py-0.5 text-[12px] font-semibold ${on ? "bg-white text-slate-900 shadow-sm" : "text-slate-700 hover:text-slate-800"}`;
   return (
     <div className="flex h-full min-h-[170px] min-w-[240px] flex-1 flex-col rounded-xl border border-slate-200 bg-slate-50/60 p-2.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-[11px] font-semibold text-slate-600">
+        <span className="text-[12px] font-semibold text-slate-600">
           {title}
-          {any && <span className="ml-1.5 font-normal text-slate-500">Peak {hh(peak)}:00 ({values[peak]})</span>}
+          {any && <span className="ml-1.5 font-normal text-slate-700">Peak {hh(peak)}:00 ({values[peak]})</span>}
         </span>
         <span className="inline-flex rounded-lg bg-slate-200/70 p-0.5">
           <button type="button" onClick={() => setMode("all")} className={btn(mode === "all")}>
@@ -150,7 +156,7 @@ const HourChart: React.FC<{
           );
         })}
       </div>
-      <div className="mt-1 flex gap-[3px] text-[8px] leading-none text-slate-500 sm:text-[9px]">
+      <div className="mt-1 flex gap-[3px] text-[10px] leading-none text-black sm:text-[10px]">
         {values.map((_, h) => (
           <span key={h} className="flex-1 text-center">
             {h}h
@@ -190,7 +196,7 @@ const SummaryPanel: React.FC = () => {
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 pb-5">
       <div className="grid gap-4 lg:grid-cols-[minmax(220px,250px)_minmax(0,1fr)]">
         {/* ---------------- TOTAL ---------------- */}
         <div className="relative flex flex-col overflow-hidden rounded-2xl bg-gradient-to-br from-[#0b2a5b] via-[#0a2149] to-[#07173a] p-3.5 text-white shadow-xl">
@@ -204,7 +210,7 @@ const SummaryPanel: React.FC = () => {
               <p className="mt-1 flex items-center gap-1 text-xs text-blue-200">
                 <Clock className="h-4 w-4" /> Talk time {formatDuration(t.talkSec)}
               </p>
-              <p className="mt-0.5 text-[11px] text-blue-300">All day 00:00 - 23:59 (working + non-working)</p>
+              <p className="mt-0.5 text-[12px] text-blue-300">All day 00:00 - 23:59 (working + non-working)</p>
             </div>
           </div>
 
@@ -294,11 +300,11 @@ const SummaryPanel: React.FC = () => {
               <div className="flex min-w-[260px] flex-1 flex-col gap-2">
                 <div className="flex flex-wrap items-center gap-2">
                   <div className="rounded-lg bg-emerald-100/80 px-2.5 py-1.5">
-                    <p className="text-[11px] font-semibold text-emerald-700">Connected back</p>
+                    <p className="text-[12px] font-semibold text-emerald-700">Connected back</p>
                     <p className="text-lg font-extrabold leading-none text-emerald-800">{n(t.unansweredResolved)}</p>
                   </div>
                   <div className="rounded-lg bg-amber-100/80 px-2.5 py-1.5">
-                    <p className="text-[11px] font-semibold text-amber-700">Pending</p>
+                    <p className="text-[12px] font-semibold text-amber-700">Pending</p>
                     <p className="text-lg font-extrabold leading-none text-amber-800">{n(t.unansweredPending)}</p>
                   </div>
                 </div>
@@ -316,7 +322,7 @@ const SummaryPanel: React.FC = () => {
 
             {(summary.unansweredByDepartment ?? []).length > 0 && (
               <div className="mt-3 border-t border-slate-200 pt-2.5">
-                <p className="mb-1.5 text-[11px] font-semibold text-slate-600">Unanswered by department</p>
+                <p className="mb-1.5 text-[12px] font-semibold text-slate-600">Unanswered by department</p>
                 <div className="grid max-h-56 grid-cols-1 gap-1.5 overflow-y-auto pr-1 sm:grid-cols-2">
                   {summary.unansweredByDepartment.map((d) => (
                     <div
@@ -384,7 +390,7 @@ const SummaryPanel: React.FC = () => {
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
         <div className="border-b border-slate-200 px-4 py-3">
           <p className="text-sm font-semibold text-slate-800">Agent performance</p>
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-slate-700">
             Total row = the cards above. Calls that never reached an agent have their own row. A call that rang
             several agents is counted under each of them in Unanswered, so agent rows can add up to more than Total.
           </p>
@@ -408,12 +414,12 @@ const SummaryPanel: React.FC = () => {
                 <tr key={a.agentName} className="border-t border-slate-100 hover:bg-slate-50">
                   <td className="px-3 py-2.5 font-semibold text-slate-800">{a.agentName}</td>
                   <td className="px-3 py-2.5 text-right text-emerald-700">
-                    {n(a.incomingAnswered)} <Share v={a.incomingAnswered} sum={answeredSum} />
+                    <NumShare v={a.incomingAnswered} sum={answeredSum} />
                   </td>
                   <td className="px-3 py-2.5 text-right text-red-600">{n(a.incomingUnanswered)}</td>
                   <td className="px-3 py-2.5 text-right font-semibold text-slate-800">{n(a.incomingAnswered + a.incomingUnanswered)}</td>
                   <td className="px-3 py-2.5 text-right text-emerald-700">
-                    {n(a.outgoingConnected)} <Share v={a.outgoingConnected} sum={outConnectedSum} />
+                    <NumShare v={a.outgoingConnected} sum={outConnectedSum} />
                   </td>
                   <td className="px-3 py-2.5 text-right text-red-600">{n(a.outgoingNotConnected)}</td>
                   <td className="px-3 py-2.5 text-right font-semibold text-slate-800">{n(a.outgoingConnected + a.outgoingNotConnected)}</td>
@@ -423,10 +429,10 @@ const SummaryPanel: React.FC = () => {
               {/* calls not connected to any agent */}
               <tr className="border-t border-amber-200 bg-amber-50/70">
                 <td className="px-3 py-2.5 font-semibold text-amber-800">Not connected to any agent</td>
-                <td className="px-3 py-2.5 text-right text-emerald-700">{n(un.incomingAnswered)}</td>
+                <td className="px-3 py-2.5 text-right text-emerald-700"><NumShare v={un.incomingAnswered} sum={0} /></td>
                 <td className="px-3 py-2.5 text-right font-semibold text-red-700">{n(un.incomingUnanswered)}</td>
                 <td className="px-3 py-2.5 text-right font-semibold text-slate-800">{n(un.incomingAnswered + un.incomingUnanswered)}</td>
-                <td className="px-3 py-2.5 text-right text-emerald-700">{n(un.outgoingConnected)}</td>
+                <td className="px-3 py-2.5 text-right text-emerald-700"><NumShare v={un.outgoingConnected} sum={0} /></td>
                 <td className="px-3 py-2.5 text-right text-red-600">{n(un.outgoingNotConnected)}</td>
                 <td className="px-3 py-2.5 text-right font-semibold text-slate-800">{n(un.outgoingConnected + un.outgoingNotConnected)}</td>
                 <td className="px-3 py-2.5 text-right text-slate-700">{formatDuration(un.talkSec)}</td>
@@ -434,10 +440,10 @@ const SummaryPanel: React.FC = () => {
               {/* total = unique calls, same numbers as the cards */}
               <tr className="border-t-2 border-slate-300 bg-slate-100 font-bold text-slate-900">
                 <td className="px-3 py-2.5">Total</td>
-                <td className="px-3 py-2.5 text-right">{n(t.incomingConnected)}</td>
+                <td className="px-3 py-2.5 text-right"><NumShare v={t.incomingConnected} sum={answeredSum} total /></td>
                 <td className="px-3 py-2.5 text-right">{n(unanswered)}</td>
                 <td className="px-3 py-2.5 text-right">{n(t.incomingConnected + unanswered)}</td>
-                <td className="px-3 py-2.5 text-right">{n(t.outgoingConnected)}</td>
+                <td className="px-3 py-2.5 text-right"><NumShare v={t.outgoingConnected} sum={outConnectedSum} total /></td>
                 <td className="px-3 py-2.5 text-right">{n(t.outgoingNotConnected)}</td>
                 <td className="px-3 py-2.5 text-right">{n(t.outgoingConnected + t.outgoingNotConnected)}</td>
                 <td className="px-3 py-2.5 text-right">{formatDuration(t.talkSec)}</td>

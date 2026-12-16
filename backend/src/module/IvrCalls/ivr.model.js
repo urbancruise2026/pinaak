@@ -8,9 +8,7 @@ import { normalizePhone, nowIST } from "./ivr.utils.js";
 const FMT = "%Y-%m-%d %H:%i:%s";
 const fmt = (col) => `DATE_FORMAT(${col}, '${FMT}')`;
 
-// Callback matching compares the last 10 digits of the number. When the generated column
-// ivr_call_logs.phone_key exists (sql/ivr_phone_key.sql) it is used, so rows saved as
-// "+91 98765-43210", "919876543210" or "9876543210" all match whatever way they were stored.
+
 let phoneKeyCol = null;
 export const phoneKey = async () => {
   if (phoneKeyCol) return phoneKeyCol;
@@ -50,6 +48,12 @@ const PRESALES_ROLE_SQL = `(
   OR LOWER(r.role_name) LIKE '%pre sale%'
 )`;
 
+const addDaysStr = (d, n) => {
+  const t = new Date(`${d}T00:00:00Z`);
+  t.setUTCDate(t.getUTCDate() + n);
+  return t.toISOString().slice(0, 10);
+};
+
 /* ------------------------------------------------------------------ */
 /* Filters                                                            */
 /* ------------------------------------------------------------------ */
@@ -67,8 +71,11 @@ const buildCallFilters = ({
   timeTo,
   department,
 }) => {
+  // Overnight window (e.g. 21:30 -> 10:00): one night belongs to its START date.
+  const overnight = Boolean(timeFrom && timeTo && timeFrom > timeTo);
+  const lastNight = overnight ? (to > from ? addDaysStr(to, -1) : from) : null;
   const where = ["c.call_time BETWEEN ? AND ?"];
-  const params = [`${from} 00:00:00`, `${to} 23:59:59`];
+  const params = [`${from} 00:00:00`, `${overnight ? addDaysStr(lastNight, 1) : to} 23:59:59`];
 
   if (direction) {
     where.push("c.direction = ?");
@@ -87,10 +94,14 @@ const buildCallFilters = ({
   if (timeFrom && timeTo) {
     if (timeFrom <= timeTo) {
       where.push("TIME(c.call_time) BETWEEN ? AND ?");
+      params.push(`${timeFrom}:00`, `${timeTo}:59`);
     } else {
       where.push("(TIME(c.call_time) >= ? OR TIME(c.call_time) <= ?)");
+      params.push(`${timeFrom}:00`, `${timeTo}:59`);
+      // the night a call belongs to = its date, or the day before for the morning part
+      where.push("DATE(IF(TIME(c.call_time) >= ?, c.call_time, DATE_SUB(c.call_time, INTERVAL 1 DAY))) BETWEEN ? AND ?");
+      params.push(`${timeFrom}:00`, from, lastNight);
     }
-    params.push(`${timeFrom}:00`, `${timeTo}:59`);
   } else if (timeFrom) {
     where.push("TIME(c.call_time) >= ?");
     params.push(`${timeFrom}:00`);

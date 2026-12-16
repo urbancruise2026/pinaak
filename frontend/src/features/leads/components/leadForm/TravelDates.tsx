@@ -12,6 +12,7 @@ import {
 import SubCard from "./SubCard";
 import FormField, { inputClass, labelClass, statInputClass } from "./FormField";
 import type { LeadFormData } from "./schema";
+import { FormAddressInput, MultiAddressInput } from "./AddressFields";
 
 const Chevron = () => (
   <div className="absolute inset-y-0 right-0 flex items-center px-2 pointer-events-none">
@@ -113,11 +114,12 @@ const serviceType = useWatch({ control, name: "serviceType" });
           className="w-full md:w-[40%]"
           error={errors.pickupAddress?.message}
         >
-          <input
-            {...register("pickupAddress")}
-            className={inputClass}
-            placeholder="Enter pickup address"
-          />
+          <FormAddressInput
+  name="pickupAddress"
+  cityName="pickupcity"
+  inputClassName={inputClass}
+  placeholder="Enter pickup address"
+/>
         </FormField>
 
         <FormField
@@ -128,11 +130,12 @@ const serviceType = useWatch({ control, name: "serviceType" });
           className="w-full md:w-[30%]"
           error={errors.multiplepickup?.message}
         >
-          <input
-            {...register("multiplepickup")}
-            className={inputClass}
-            placeholder="multiple pickup city"
-          />
+          <MultiAddressInput
+  name="multiplepickup"
+  cityName="pickupcity"
+  inputClassName={inputClass}
+  placeholder="Type an address and press Enter"
+/>
         </FormField>
 
         <div className="w-full md:w-[10%]">
@@ -219,11 +222,12 @@ const serviceType = useWatch({ control, name: "serviceType" });
 
             <div className="w-full md:w-[30%]">
               <label className={labelClass}>Drop Address</label>
-              <input
-                {...register("dropAddress")}
-                className="w-full py-2 px-3 bg-white border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-                placeholder="Address"
-              />
+             <FormAddressInput
+  name="dropAddress"
+  cityName="dropcity"
+  inputClassName="w-full py-2 px-3 bg-white border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+  placeholder="Address"
+/>
             </div>
 
             <FormField
@@ -234,11 +238,12 @@ const serviceType = useWatch({ control, name: "serviceType" });
               className="w-full md:w-[30%]"
               error={errors.multipledrop?.message}
             >
-              <input
-                {...register("multipledrop")}
-                className={inputClass}
-                placeholder="multiple pickup city"
-              />
+              <MultiAddressInput
+  name="multipledrop"
+  cityName="dropcity"
+  inputClassName={inputClass}
+  placeholder="Type an address and press Enter"
+/>
             </FormField>
           </>
         )}

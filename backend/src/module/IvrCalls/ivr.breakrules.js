@@ -2,7 +2,7 @@ import { BREAK_ALERT_AT, BREAK_RED_AT, MANAGE_STAFF_IDS } from "./ivr.constants.
 import { emitTo } from "./ivr.socket.js";
 import * as model from "./ivr.model.js";
 import { isWorkingNow } from "./ivr.utils.js";
-import { getShiftInfo, isInShift, isShiftEndRow } from "./ivr.shiftinfo.js";
+import { getShiftInfo, getUnavailable, isInShift, isShiftEndRow } from "./ivr.shiftinfo.js";
 
 // Agent break times come from the Shift module (shift_agent_settings):
 // break 1 = "Break", break 2 = "Tea break". Admin edits them on the Shift page.
@@ -60,7 +60,9 @@ export const getTeamBreaks = async (nowStr) => {
   const all = (await model.getAllOpenBreaks()).filter((b) => !isShiftEndRow(b));
   // a break still open outside shift time (after shift end / before start+10 min next day) is not a break
   const info = await getShiftInfo(all.map((b) => b.agentId).filter(Boolean));
-  const open = all.filter((b) => !b.agentId || isInShift(info.get(b.agentId), nowStr));
+  // an agent on week off / leave / paused is never shown as "on break" (e.g. a break left open yesterday)
+  const away = await getUnavailable(all.map((b) => b.agentId).filter(Boolean), nowStr);
+  const open = all.filter((b) => !b.agentId || (!away.has(b.agentId) && isInShift(info.get(b.agentId), nowStr)));
   const slots = await model.getShiftSlots(open.map((b) => b.agentId).filter(Boolean));
   return open.map((b) => ({
     breakId: b.id,

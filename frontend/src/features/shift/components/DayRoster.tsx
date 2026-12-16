@@ -4,7 +4,9 @@ import { useMemo, useState } from "react";
 import {
   AlertTriangle,
   CalendarOff,
+  CheckCircle2,
   Clock,
+  Target,
   PhoneIncoming,
   PhoneOutgoing,
   UserX,
@@ -23,10 +25,18 @@ import {
   officeFor,
   purposeClass,
   purposeLabel,
+  toMin,
   weekDates,
 } from "../shiftUtils";
 
 const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0]; // Monday first
+
+// Daily lead target: how many leads should be done by each time (fixed values)
+const DAILY_TARGETS = [
+  { time: "13:00", label: "01:00 PM", leads: 35 },
+  { time: "15:30", label: "03:30 PM", leads: 80 },
+  { time: "18:30", label: "06:30 PM", leads: 120 },
+];
 
 export default function DayRoster({
   agents,
@@ -86,8 +96,54 @@ export default function DayRoster({
 
   return (
     <div className="space-y-4">
+      {/* Daily target */}
+      <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-orange-200/60 bg-white p-3 shadow-sm">
+        <span className="flex items-center gap-2 pr-2 text-lg font-bold text-slate-800">
+          <Target className="h-5 w-5 text-orange-600" /> Daily Target
+        </span>
+        {(() => {
+          const nextIdx = isToday
+            ? DAILY_TARGETS.findIndex((t) => nowMin < toMin(t.time))
+            : -1;
+          return DAILY_TARGETS.map((t, i) => {
+            const passed = isToday && nowMin >= toMin(t.time);
+            const next = i === nextIdx;
+            return (
+              <div
+                key={t.time}
+                className={`flex items-center gap-3 rounded-xl border px-4 py-2 ${
+                  next
+                    ? "border-orange-400 bg-orange-50 shadow-sm"
+                    : passed
+                      ? "border-emerald-200 bg-emerald-50"
+                      : "border-slate-200 bg-slate-50"
+                }`}
+              >
+                <div>
+                  <p className="text-sm font-semibold text-slate-500">By {t.label}</p>
+                  <p
+                    className={`text-2xl font-extrabold leading-tight ${
+                      next ? "text-orange-700" : passed ? "text-emerald-700" : "text-slate-800"
+                    }`}
+                  >
+                    {t.leads} <span className="text-base font-bold">leads</span>
+                  </p>
+                </div>
+                {passed && <CheckCircle2 className="h-5 w-5 text-emerald-600" />}
+                {next && (
+                  <span className="rounded bg-orange-600 px-1.5 py-0.5 text-xs font-bold uppercase text-white">
+                    Next
+                  </span>
+                )}
+              </div>
+            );
+          });
+        })()}
+      </div>
+
       {/* Day tabs + working + week off, all in one row */}
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-3 rounded-2xl border border-slate-200/60 bg-white p-3 shadow-sm">
+      <div className="space-y-3 rounded-2xl border border-slate-200/60 bg-white p-3 shadow-sm">
+        <div className="flex flex-wrap items-start gap-x-6 gap-y-3">
         <div className="flex flex-wrap gap-2">
           {DAY_ORDER.map((d) => (
             <button
@@ -120,32 +176,9 @@ export default function DayRoster({
           ))}
         </div>
 
-        <div className="flex min-w-[260px] flex-1 flex-wrap items-center gap-2 border-l border-slate-200 pl-6">
-          <span className="flex items-center gap-2 text-base font-bold text-slate-800">
-            <Users className="h-5 w-5 text-orange-600" />
-            Working on {DAYS_FULL[dow]}
-            <span className="rounded-full bg-orange-100 px-2 py-0.5 text-sm text-orange-700">
-              {roster.working.length}
-            </span>
-          </span>
-          {roster.working.length === 0 && (
-            <span className="text-sm text-slate-400">No one is scheduled</span>
-          )}
-          {roster.working.map((a) => {
-            const o = officeFor(a, dow)!;
-            return (
-              <span
-                key={a.id}
-                className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-sm"
-              >
-                <span className="font-semibold text-slate-800">{a.ivrName}</span>{" "}
-                <span className="text-slate-500">{fmtRange(o.start, o.end)}</span>
-              </span>
-            );
-          })}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2 border-l border-slate-200 pl-6">
+        {/* Right side: week off + on leave / absent / paused */}
+        <div className="flex min-w-[260px] flex-1 flex-wrap items-center gap-x-6 gap-y-2 border-l-2 border-slate-200 pl-6">
+        <div className="flex flex-wrap items-center gap-2">
           <span className="flex items-center gap-2 text-base font-bold text-slate-800">
             <CalendarOff className="h-5 w-5 text-red-500" />
             Week off
@@ -203,6 +236,34 @@ export default function DayRoster({
             ))}
           </div>
         )}
+        </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
+          <span className="flex items-center gap-2 text-base font-bold text-slate-800">
+            <Users className="h-5 w-5 text-orange-600" />
+            Working on {DAYS_FULL[dow]}
+            <span className="rounded-full bg-orange-100 px-2 py-0.5 text-sm text-orange-700">
+              {roster.working.length}
+            </span>
+          </span>
+          {roster.working.length === 0 && (
+            <span className="text-sm text-slate-400">No one is scheduled</span>
+          )}
+          {roster.working.map((a) => {
+            const o = officeFor(a, dow)!;
+            return (
+              <span
+                key={a.id}
+                className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-sm"
+              >
+                <span className="font-semibold text-slate-800">{a.ivrName}</span>{" "}
+                <span className="text-slate-500">{fmtRange(o.start, o.end)}</span>
+              </span>
+            );
+          })}
+        </div>
+
       </div>
 
       {noInbound > 0 && (
@@ -310,34 +371,21 @@ function Names({ entries, outbound }: { entries: SlotEntry[]; outbound: boolean 
     return purposeClass(e.purpose, "bg-emerald-100 text-emerald-800");
   };
 
-    return (
-    <div className="flex flex-wrap gap-x-3 gap-y-1.5">
+  return (
+    <div className="flex flex-wrap gap-1.5">
       {entries.map((e) => (
-        <span key={e.agent.id} className="inline-flex flex-wrap items-center gap-1.5">
-          <span className={`rounded-full px-3 py-1 text-sm font-semibold ${chipClass(e)}`}>
-            {e.agent.ivrName}
-          </span>
-          {outbound && e.purpose && <PurposeText text={purposeLabel(e.purpose)} />}
+        <span
+          key={e.agent.id}
+          className={`rounded-full px-3 py-1 text-sm font-semibold ${chipClass(e)}`}
+        >
+          {e.agent.ivrName}
+          {outbound && e.purpose && (
+            <span className="ml-1 font-medium opacity-80">
+              ({purposeLabel(e.purpose)})
+            </span>
+          )}
         </span>
       ))}
     </div>
-  );
-}
-// "Last day: Missed, GAC" -> (**Last day**: Missed, GAC) - bold prefix, no background colour
-function PurposeText({ text }: { text: string }) {
-  const m = String(text).match(/^(Last day|Today)(:?)\s*(.*)$/i);
-  return (
-    <span className="text-xs text-slate-700">
-      (
-      {m ? (
-        <>
-          <b className="font-bold">{m[1]}</b>
-          {m[2]} {m[3]}
-        </>
-      ) : (
-        text
-      )}
-      )
-    </span>
   );
 }

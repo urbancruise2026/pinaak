@@ -13,6 +13,11 @@ import {
 } from "./lead.controller.js";
 import { verifyJWT } from "../../middlewares/auth.middleware.js";
 const router = Router();
+import {
+  routeDistanceController,
+  placesAutocompleteController,
+  mapsLimiter,
+} from "./routeDistance.controller.js";
 
 router.route("/").post(verifyJWT, createLeads);
 router.route("/").get(verifyJWT, listLeads);
@@ -30,6 +35,8 @@ router.get(
   verifyJWT,
   getAdvisorFollowupDetailsController,
 );
+router.post("/route-distance", verifyJWT, mapsLimiter, routeDistanceController);
+router.get("/places-autocomplete", verifyJWT, mapsLimiter, placesAutocompleteController);
 router.get("/vehicle-options", verifyJWT, getVehicleOptionsController);
 router.get("/leads/:leadId/rfq-time", getLeadRfqTimeController);
 export default router;
