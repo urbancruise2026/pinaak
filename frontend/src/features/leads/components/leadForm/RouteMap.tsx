@@ -30,6 +30,10 @@ const decodePolyline = (str: string): [number, number][] => {
   }
   return out;
 };
+const CARTO_KEY = process.env.NEXT_PUBLIC_CARTO_KEY;
+const TILE_URL = CARTO_KEY
+  ? `https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png?key=${CARTO_KEY}`
+  : "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
 
 const numberIcon = (n: number, color: string) =>
   L.divIcon({
@@ -66,12 +70,11 @@ const RouteMap: React.FC<{ points: RoutePoint[]; polyline?: string | null }> = (
       className="rounded-md"
     >
       {/* CARTO basemap (no key needed). OSM's public server was returning 403. */}
-      <TileLayer
-        attribution='&copy; OpenStreetMap contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
-        url="https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png"
-        subdomains="abcd"
-        referrerPolicy="strict-origin-when-cross-origin"
-      />
+     <TileLayer
+  attribution='&copy; OpenStreetMap contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
+  url={TILE_URL}
+  referrerPolicy="strict-origin-when-cross-origin"
+/>
       <Polyline
         positions={line}
         pathOptions={road ? { color: "#9333ea", weight: 4 } : { color: "#9333ea", dashArray: "6 6" }}
