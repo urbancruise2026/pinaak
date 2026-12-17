@@ -5,7 +5,8 @@ import { Building2, CalendarClock, FileText, MapPin, Moon, PhoneCall, PhoneForwa
 
 // Change only this function if your project uses its own axios instance / token.
 // Trailing slashes are removed so "…/api/v1/" and "…/api/v1" both work.
-const API = (process.env.NEXT_PUBLIC_API_URL ?? "").replace(/\/+$/, "");
+// If the env variable is missing in the production build, fall back to the same-domain /api/v1.
+const API = (process.env.NEXT_PUBLIC_API_URL || "/api/v1").replace(/\/+$/, "");
 async function fetchReport(params: URLSearchParams) {
   const qs = params.toString();
   const res = await fetch(`${API}/ivr/night-report${qs ? `?${qs}` : ""}`, {
@@ -222,7 +223,7 @@ export default function IvrNightReport() {
                 <Moon className="h-5 w-5" />
               </span>
               <div>
-                <p className="text-xs uppercase tracking-wide text-indigo-200">{report.custom ? "Custom report" : "Last Day report"}</p>
+                <p className="text-xs uppercase tracking-wide text-indigo-200">{report.custom ? "Custom report" : "Night report"}</p>
                 <p className="text-base font-bold">
                   {pretty(report.from)} <span className="px-1 text-indigo-300">to</span> {pretty(report.to)}
                 </p>
