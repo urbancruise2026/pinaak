@@ -344,3 +344,15 @@ export const updateWebsiteGacActionApi = async (
     );
   }
 };
+
+export interface PendingItem {
+  id: number; name: string; country_code: string; phone: string; city: string; created_at: string;
+}
+export interface PendingEnquiries {
+  gac: { count: number; items: PendingItem[] };
+  gaq: { count: number; items: PendingItem[] };
+}
+export const getPendingEnquiriesApi = async (): Promise<PendingEnquiries> => {
+  const res = await axiosInstance.get<ApiResponse<PendingEnquiries>>("/website-gac/pending");
+  return res.data.data;
+};

@@ -9,6 +9,7 @@ import {
   getTripBookingsController,
   getWebsiteGacController,
   markTripBookingReadController,
+  getPendingEnquiriesController,
   // markWebsiteGacReadController,
   updateWebsiteGacActionController, // 🆕
 } from "./website.controller.js";
@@ -26,5 +27,6 @@ router.patch("/gac/:id/action", verifyJWT, updateWebsiteGacActionController); //
 router.post("/trip-bookings", createTripBookingController);
 router.get("/trip-bookings", verifyJWT, getTripBookingsController);
 router.patch("/trip-bookings/:id/read", markTripBookingReadController);
+router.get("/pending", verifyJWT, getPendingEnquiriesController);
 
 export default router;

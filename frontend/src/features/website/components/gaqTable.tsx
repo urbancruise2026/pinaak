@@ -55,7 +55,7 @@ const DetailRow: React.FC<{
 // 🆕 City filter options — single source of truth for buttons + dropdown
 const CITY_OPTIONS = [
   { label: "All", value: "all" },
-  { label: "All India", value: "india" },
+  { label: "Global", value: "global" },
 ];
 
 // Aaj ki date (local) "YYYY-MM-DD" format me

@@ -681,7 +681,7 @@ const GACForm: React.FC = () => {
 
           {/* All India (city filter hata diya — sirf ye label) */}
           <span className="px-4 py-2 rounded-lg text-sm font-medium bg-blue-600 text-white shadow-sm">
-            All India
+            Global
           </span>
 
           {/* Date filter: Today / date picker / All Dates */}

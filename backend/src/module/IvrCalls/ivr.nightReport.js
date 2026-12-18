@@ -1,5 +1,5 @@
 // ivr.nightReport.js  (put it in the same folder as ivr.controller.js)
-// Off-hours report: Total GAC + Total GAQ + Total Calls, all in IST.
+// Off-hours report: unique GAC + unique GAQ + unique missed calls, all in IST.
 
 import { hrmsPool, pool } from "../../config/mySqlDB.js";
 import { ApiError } from "../../utils/ApiError.js";
@@ -44,27 +44,41 @@ const parseIST = (value) => {
 
 const isDate = (v) => parseIST(`${v} 00:00`) !== null;
 
-// Window is: from <= time < to
+// Everything is counted by UNIQUE phone number (last 10 digits), so the same person
+// submitting twice, or calling many times, counts once.
+// Calls: only MISSED incoming calls (missed + voicemail) are the main number;
+// "incoming" = all incoming calls (answered + missed), also unique numbers.
+const KEY = (col) => `RIGHT(REGEXP_REPLACE(${col}, '[^0-9]', ''), 10) COLLATE utf8mb4_unicode_ci`;
+const GAC_WHERE = `created_at >= ? AND created_at < ?`; // website_gac is IST
+const GAQ_WHERE = `created_at >= DATE_SUB(?, INTERVAL 330 MINUTE) AND created_at < DATE_SUB(?, INTERVAL 330 MINUTE)`; // trip_bookings is UTC
+const MISSED_WHERE = `call_time >= ? AND call_time < ? AND direction = 'incoming' AND response IN ('missed','voicemail')`;
+const INCOMING_WHERE = `call_time >= ? AND call_time < ? AND direction = 'incoming'`;
+
 const getCounts = async (from, to) => {
   const [[row]] = await pool.query(
     `SELECT
-       -- website_gac.created_at is already stored as IST
-       (SELECT COUNT(*) FROM website_gac
-         WHERE created_at >= ? AND created_at < ?) AS gac,
-       -- trip_bookings.created_at is stored as UTC, so convert the IST window to UTC
-       (SELECT COUNT(*) FROM trip_bookings
-         WHERE created_at >= DATE_SUB(?, INTERVAL 330 MINUTE)
-           AND created_at <  DATE_SUB(?, INTERVAL 330 MINUTE)) AS gaq,
-       -- ivr_call_logs.call_time is IST. All calls, incoming + outgoing.
-       (SELECT COUNT(*) FROM ivr_call_logs
-         WHERE call_time >= ? AND call_time < ?) AS calls`,
-    [from, to, from, to, from, to],
+       (SELECT COUNT(DISTINCT ${KEY("phone")}) FROM website_gac WHERE ${GAC_WHERE}) AS gac,
+       (SELECT COUNT(DISTINCT ${KEY("customerPhone")}) FROM trip_bookings WHERE ${GAQ_WHERE}) AS gaq,
+       (SELECT COUNT(DISTINCT ${KEY("phone")}) FROM ivr_call_logs WHERE ${MISSED_WHERE}) AS calls,
+       (SELECT COUNT(DISTINCT ${KEY("phone")}) FROM ivr_call_logs WHERE ${INCOMING_WHERE}) AS incoming,
+       -- all total: one number counted once even if it is in GAC, GAQ and missed calls
+       (SELECT COUNT(*) FROM (
+          SELECT ${KEY("phone")} AS k FROM website_gac WHERE ${GAC_WHERE}
+          UNION
+          SELECT ${KEY("customerPhone")} FROM trip_bookings WHERE ${GAQ_WHERE}
+          UNION
+          SELECT ${KEY("phone")} FROM ivr_call_logs WHERE ${MISSED_WHERE}
+        ) u WHERE u.k <> '') AS total`,
+    [from, to, from, to, from, to, from, to, from, to, from, to, from, to],
   );
 
-  const gac = Number(row.gac);
-  const gaq = Number(row.gaq);
-  const calls = Number(row.calls);
-  return { gac, gaq, calls, total: gac + gaq + calls };
+  return {
+    gac: Number(row.gac),
+    gaq: Number(row.gaq),
+    calls: Number(row.calls), // unique missed calls
+    incoming: Number(row.incoming), // unique incoming calls (small text)
+    total: Number(row.total),
+  };
 };
 
 // City-wise GAC and GAQ (calls have no city). "india" = Global (All India).
@@ -74,15 +88,13 @@ const cityLabel = (key) =>
 
 const getCityCounts = async (from, to) => {
   const [gacRows] = await pool.query(
-    `SELECT LOWER(TRIM(city)) AS city, COUNT(*) AS n FROM website_gac
-      WHERE created_at >= ? AND created_at < ? GROUP BY LOWER(TRIM(city))`,
+    `SELECT LOWER(TRIM(city)) AS city, COUNT(DISTINCT ${KEY("phone")}) AS n FROM website_gac
+      WHERE ${GAC_WHERE} GROUP BY LOWER(TRIM(city))`,
     [from, to],
   );
   const [gaqRows] = await pool.query(
-    `SELECT LOWER(TRIM(city)) AS city, COUNT(*) AS n FROM trip_bookings
-      WHERE created_at >= DATE_SUB(?, INTERVAL 330 MINUTE)
-        AND created_at <  DATE_SUB(?, INTERVAL 330 MINUTE)
-      GROUP BY LOWER(TRIM(city))`,
+    `SELECT LOWER(TRIM(city)) AS city, COUNT(DISTINCT ${KEY("customerPhone")}) AS n FROM trip_bookings
+      WHERE ${GAQ_WHERE} GROUP BY LOWER(TRIM(city))`,
     [from, to],
   );
 
@@ -121,9 +133,9 @@ const DEPARTMENTS = [
 
 const getDepartmentCounts = async (from, to) => {
   const [rows] = await pool.query(
-    `SELECT TRIM(COALESCE(via, '')) AS via, COUNT(*) AS n
+    `SELECT TRIM(COALESCE(via, '')) AS via, COUNT(DISTINCT ${KEY("phone")}) AS n
        FROM ivr_call_logs
-      WHERE call_time >= ? AND call_time < ?
+      WHERE ${MISSED_WHERE}
       GROUP BY TRIM(COALESCE(via, ''))`,
     [from, to],
   );
