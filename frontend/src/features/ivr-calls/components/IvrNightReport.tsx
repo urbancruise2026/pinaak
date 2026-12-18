@@ -25,7 +25,7 @@ type Report = {
   generatedAt: string;
   inProgress: boolean;
   warning: string | null;
-  counts: { gac: number; gaq: number; calls: number; total: number };
+  counts: { gac: number; gaq: number; calls: number; incoming: number; total: number };
   cities: { city: string; gac: number; gaq: number; total: number }[];
   departments: { department: string; calls: number }[];
   leads: { total: number; rows: { label: string; leads: number; cities: { city: string; leads: number }[] }[] };
@@ -125,6 +125,7 @@ export default function IvrNightReport() {
         {
           label: "Total GAC",
           value: report.counts.gac,
+          sub: "unique numbers",
           Icon: PhoneForwarded,
           card: "border-sky-100 bg-gradient-to-br from-sky-50 to-white",
           chip: "bg-sky-100 text-sky-600",
@@ -133,14 +134,16 @@ export default function IvrNightReport() {
         {
           label: "Total GAQ",
           value: report.counts.gaq,
+          sub: "unique numbers",
           Icon: FileText,
           card: "border-violet-100 bg-gradient-to-br from-violet-50 to-white",
           chip: "bg-violet-100 text-violet-600",
           num: "text-violet-700",
         },
         {
-          label: "Total Calls",
+          label: "Missed Calls",
           value: report.counts.calls,
+          sub: `${report.counts.incoming} total incoming calls`,
           Icon: PhoneCall,
           card: "border-emerald-100 bg-gradient-to-br from-emerald-50 to-white",
           chip: "bg-emerald-100 text-emerald-600",
@@ -149,6 +152,7 @@ export default function IvrNightReport() {
         {
           label: "All Total",
           value: report.counts.total,
+          sub: "unique numbers overall",
           Icon: Sigma,
           card: "border-indigo-700 bg-gradient-to-br from-indigo-600 to-blue-700 text-white",
           chip: "bg-white/20 text-white",
@@ -254,6 +258,7 @@ export default function IvrNightReport() {
                   </span>
                 </div>
                 <p className={`mt-2 text-3xl font-bold ${c.num}`}>{c.value}</p>
+                <p className={`text-xs ${c.label === "All Total" ? "text-indigo-200" : "text-slate-400"}`}>{c.sub}</p>
               </div>
             ))}
           </div>
@@ -291,11 +296,14 @@ export default function IvrNightReport() {
 
           <div className="grid gap-4 md:grid-cols-2">
             {/* calls by department */}
-            <Panel title="Calls by department" icon={<Building2 className="h-4 w-4" />}>
+            <Panel title="Missed calls by department" icon={<Building2 className="h-4 w-4" />}>
               <table className="w-full text-sm">
                 <tbody className="divide-y divide-slate-100">
                   <tr className="bg-emerald-50">
-                    <td className="px-4 py-2 font-bold text-emerald-800">All calls</td>
+                    <td className="px-4 py-2 font-bold text-emerald-800">
+                      Missed calls
+                      <span className="block text-xs font-normal text-emerald-700/70">{report.counts.incoming} total incoming calls</span>
+                    </td>
                     <td className="px-4 py-2 text-right text-lg font-bold text-emerald-800">{report.counts.calls}</td>
                   </tr>
                   {report.departments.map((d) => (

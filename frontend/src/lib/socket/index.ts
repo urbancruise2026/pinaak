@@ -29,6 +29,8 @@ export const getSocket = (): Socket => {
   return socket;
 };
 
+let onConnect: (() => void) | null = null;
+
 export const connectSocket = (user?: any) => {
   if (!user?.id) {
     console.log("❌ Invalid user for socket");
@@ -36,12 +38,10 @@ export const connectSocket = (user?: any) => {
   }
 
   const s = getSocket();
-  s.off("connect");
+  if (onConnect) s.off("connect", onConnect); // only our own handler
 
-  s.on("connect", () => {
+  onConnect = () => {
     console.log("✅ Socket connected:", s.id);
-    console.log("🔌 Transport used:", s.io.engine.transport.name);
-
     s.emit("joinRooms", {
       id: user.id,
       fullName: user.fullName,
@@ -50,13 +50,10 @@ export const connectSocket = (user?: any) => {
       zone_ids: user.zone_ids || [],
       city_ids: user.city_ids || [],
     });
+  };
+  s.on("connect", onConnect);
 
-    console.log("📡 joinRooms emitted");
-  });
-
-  if (!s.connected) {
-    s.connect();
-  }
+  if (!s.connected) s.connect();
 };
 
 export const disconnectSocket = () => {

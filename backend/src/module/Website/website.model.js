@@ -6,14 +6,77 @@ import { buildAllowedCities } from "./website.service.js";
 /** @typedef {import("./websiteGac.types.js").GacStats} GacStats */
 /** @typedef {import("./websiteGac.types.js").GacStatKey} GacStatKey */
 
-// CREATE WEBSITE GAC
+// ================= CITY HELPERS =================
+
+// "global" leads are visible to everyone.
+// "india" is kept only so old rows still work until the migration is run:
+//   UPDATE website_gac   SET city='global' WHERE LOWER(TRIM(city))='india';
+//   UPDATE trip_bookings SET city='global' WHERE LOWER(TRIM(city))='india';
+const GLOBAL_CITIES = ["global", "india"];
+
+// Value that gets saved in the DB: "India" -> "global", everything else untouched
+// (not the same as normalizeCity in website.service.js, which maps gurugram -> gurgaon)
+export const toStoredCity = (c) => {
+  const v = String(c ?? "").trim();
+  return v.toLowerCase() === "india" ? "global" : v;
+};
+
+/**
+ * Builds the city WHERE clause.
+ *  - returns null            => user has no access to the requested city
+ *  - returns { sql: null }   => no restriction (admin + "all")
+ *  - returns { sql, params } => "LOWER(TRIM(col)) IN (?, ?)"
+ * Admin sees every city + global. Non-admin sees assigned cities + global.
+ */
+const buildCityScope = ({
+  city,
+  userCities = [],
+  isAdmin = false,
+  column = "city",
+}) => {
+  const wantsAll = !city || String(city).toLowerCase() === "all";
+
+  if (isAdmin && wantsAll) return { sql: null, params: [] };
+
+  const assigned = isAdmin
+    ? []
+    : buildAllowedCities(
+        Array.isArray(userCities)
+          ? userCities.filter((c) => typeof c === "string" && c.trim())
+          : [],
+      );
+  const allowed = [...new Set([...assigned, ...GLOBAL_CITIES])];
+
+  let list = allowed;
+
+  if (!wantsAll) {
+    const key = String(city).toLowerCase().trim();
+    const selected = GLOBAL_CITIES.includes(key)
+      ? GLOBAL_CITIES
+      : buildAllowedCities([city]);
+
+    // admin can open any city, normal user only their own
+    list = isAdmin ? selected : selected.filter((c) => allowed.includes(c));
+    if (list.length === 0) return null;
+  }
+
+  return {
+    sql: `LOWER(TRIM(${column})) IN (${list.map(() => "?").join(", ")})`,
+    params: list,
+  };
+};
+
+// ================= CREATE WEBSITE GAC =================
+
 export const createWebsiteGac = async ({ name, country_code, phone, city }) => {
   try {
+    const storedCity = toStoredCity(city);
+
     const [result] = await pool.execute(
       `INSERT INTO website_gac
       (name, country_code, phone, city)
       VALUES (?, ?, ?, ?)`,
-      [name, country_code, phone, city],
+      [name, country_code, phone, storedCity],
     );
 
     return {
@@ -21,7 +84,7 @@ export const createWebsiteGac = async ({ name, country_code, phone, city }) => {
       name,
       country_code,
       phone,
-      city,
+      city: storedCity,
     };
   } catch (error) {
     throw new Error(`createWebsiteGac failed: ${error.message}`);
@@ -30,24 +93,25 @@ export const createWebsiteGac = async ({ name, country_code, phone, city }) => {
 
 // ================= GET ALL WEBSITE GAC (city + date filter) =================
 
-// Ye "cities" sabhi users ko dikhengi (assignment ki zarurat nahi)
-const GLOBAL_CITIES = ["india"];
-
 // website_gac.created_at aur ivr_call_logs.call_time dono IST me hain -> koi timezone offset nahi.
 // Enquiry se kitni der PEHLE ki IVR call ko bhi count karna hai (minutes).
 // 0 = sirf enquiry ke baad ki calls.
-const IVR_LOOKBACK_MIN = Math.max(0, Math.floor(Number(10) || 0));
+const IVR_LOOKBACK_MIN = 10;
 
-export const getAllWebsiteGac = async (city, userCities = [], date) => {
+export const getAllWebsiteGac = async (
+  city,
+  userCities = [],
+  date,
+  isAdmin = false,
+) => {
   try {
-    // user ki assigned cities (Gurgaon -> gurgaon + gurugram) + India wali leads sab ke liye
-    const assigned = buildAllowedCities(
-      Array.isArray(userCities)
-        ? userCities.filter((c) => typeof c === "string" && c.trim())
-        : [],
-    );
-
-    const allowedCities = [...new Set([...assigned, ...GLOBAL_CITIES])];
+    const scope = buildCityScope({
+      city,
+      userCities,
+      isAdmin,
+      column: "g.city",
+    });
+    if (!scope) return [];
 
     // GAC phone  -> customers.customerPhone (last 10 digit match)
     // customer   -> leads (latest lead ka status)
@@ -108,25 +172,10 @@ export const getAllWebsiteGac = async (city, userCities = [], date) => {
     const conditions = [];
     const params = [];
 
-    // ── City filter (assigned cities + India) ──
-    if (city && city.toLowerCase() !== "all") {
-      // Gurgaon/Gurugram dono variants
-      const selectedList = buildAllowedCities([city]);
-
-      // user ko ye city access nahi hai
-      const hasAccess = selectedList.some((c) => allowedCities.includes(c));
-      if (!hasAccess) {
-        return [];
-      }
-
-      const placeholders = selectedList.map(() => "?").join(", ");
-      conditions.push(`LOWER(TRIM(g.city)) IN (${placeholders})`);
-      params.push(...selectedList);
-    } else {
-      // "all" -> user ki apni cities + India
-      const placeholders = allowedCities.map(() => "?").join(", ");
-      conditions.push(`LOWER(TRIM(g.city)) IN (${placeholders})`);
-      params.push(...allowedCities);
+    // ── City filter (admin: sab / user: assigned + global) ──
+    if (scope.sql) {
+      conditions.push(scope.sql);
+      params.push(...scope.params);
     }
 
     // ── Date filter (YYYY-MM-DD) — "all" ya empty ho to koi date filter nahi ──
@@ -141,7 +190,7 @@ export const getAllWebsiteGac = async (city, userCities = [], date) => {
       params.push(date, date);
     }
 
-    query += ` WHERE ${conditions.join(" AND ")} ORDER BY g.id DESC`;
+    query += `${conditions.length ? ` WHERE ${conditions.join(" AND ")}` : ""} ORDER BY g.id DESC`;
 
     const [rows] = await pool.execute(query, params);
 
@@ -199,15 +248,20 @@ const addDays = (dateStr, n) => {
   return d.toISOString().slice(0, 10);
 };
 
-export const getWebsiteGacStats = async (userCities = [], date, days = 7) => {
+// Aaj ki date IST me (server UTC ho tab bhi sahi din aaye)
+const istToday = () =>
+  new Date(Date.now() + 330 * 60 * 1000).toISOString().slice(0, 10);
+
+export const getWebsiteGacStats = async (
+  userCities = [],
+  date,
+  days = 7,
+  isAdmin = false,
+) => {
   try {
     const span = Math.min(Math.max(Number(days) || 7, 2), 31);
 
-    // anchor date (default: aaj)
-    const anchor =
-      date && /^\d{4}-\d{2}-\d{2}$/.test(date)
-        ? date
-        : new Date().toISOString().slice(0, 10);
+    const anchor = date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : istToday();
 
     const dates = Array.from({ length: span }, (_, i) =>
       addDays(anchor, i - (span - 1)),
@@ -217,14 +271,14 @@ export const getWebsiteGacStats = async (userCities = [], date, days = 7) => {
       Object.fromEntries(STAT_KEYS.map((k) => [k, new Array(span).fill(0)]))
     );
 
-    // Gurgaon -> gurgaon + gurugram dono
-    const allowedCities = buildAllowedCities(userCities);
-
-    if (allowedCities.length === 0) {
-      return { dates, series };
-    }
-
-    const placeholders = allowedCities.map(() => "?").join(", ");
+    // admin: sab cities, user: assigned + global
+    const scope = buildCityScope({
+      city: "all",
+      userCities,
+      isAdmin,
+      column: "city",
+    });
+    if (!scope) return { dates, series };
 
     const query = `
       SELECT
@@ -238,17 +292,17 @@ export const getWebsiteGacStats = async (userCities = [], date, days = 7) => {
         SUM(CASE WHEN action = 'Call back' THEN 1 ELSE 0 END) AS call_back,
         SUM(CASE WHEN action = 'Other' THEN 1 ELSE 0 END) AS other
       FROM website_gac
-      WHERE LOWER(TRIM(city)) IN (${placeholders})
-        AND created_at >= ?
+      WHERE created_at >= ?
         AND created_at < DATE_ADD(?, INTERVAL 1 DAY)
+        ${scope.sql ? `AND ${scope.sql}` : ""}
       GROUP BY day
       ORDER BY day ASC
     `;
 
     const [rows] = await pool.execute(query, [
-      ...allowedCities,
       dates[0],
       anchor,
+      ...scope.params,
     ]);
 
     rows.forEach((r) => {
@@ -270,6 +324,75 @@ export const getWebsiteGacStats = async (userCities = [], date, days = 7) => {
     throw new Error(`getWebsiteGacStats failed: ${error.message}`);
   }
 };
+
+// ================= PENDING (UNREAD) ENQUIRIES — reminder popup =================
+
+
+// ================= PENDING (UNREAD) ENQUIRIES — reminder popup =================
+// Sirf AAJ (IST) ki unread enquiries.
+// website_gac.created_at IST me hai; trip_bookings.created_at UTC me hai (+330 min karna padta hai).
+
+const pendingFor = async (table, cols, dateExpr, scope) => {
+  const today = istToday();
+
+  const where = [
+    "(is_read = 0 OR is_read IS NULL)",
+    `${dateExpr} >= ? AND ${dateExpr} < DATE_ADD(?, INTERVAL 1 DAY)`,
+    ...(scope.sql ? [scope.sql] : []),
+  ].join(" AND ");
+
+  const params = [today, today, ...scope.params];
+
+  const [[{ n }]] = await pool.execute(
+    `SELECT COUNT(*) AS n FROM ${table} WHERE ${where}`,
+    params,
+  );
+
+  const [items] = await pool.execute(
+    `SELECT ${cols} FROM ${table} WHERE ${where} ORDER BY id DESC LIMIT 5`,
+    params,
+  );
+
+  return { count: Number(n), items };
+};
+
+export const getPendingEnquiries = async (userCities = [], isAdmin = false) => {
+  try {
+    const scope = buildCityScope({
+      city: "all",
+      userCities,
+      isAdmin,
+      column: "city",
+    });
+
+    if (!scope) {
+      return {
+        gac: { count: 0, items: [] },
+        gaq: { count: 0, items: [] },
+      };
+    }
+
+    const [gac, gaq] = await Promise.all([
+      pendingFor(
+        "website_gac",
+        "id, name, country_code, phone, city, created_at",
+        "created_at",
+        scope,
+      ),
+      pendingFor(
+        "trip_bookings",
+        "id, CONCAT_WS(' ', firstName, lastName) AS name, country_code, customerPhone AS phone, city, DATE_ADD(created_at, INTERVAL 330 MINUTE) AS created_at",
+        "DATE_ADD(created_at, INTERVAL 330 MINUTE)",
+        scope,
+      ),
+    ]);
+
+    return { gac, gaq };
+  } catch (error) {
+    throw new Error(`getPendingEnquiries failed: ${error.message}`);
+  }
+};
+
 // ================= HELPERS FOR TRIP BOOKING INSERT =================
 // trip_bookings columns (from SHOW COLUMNS):
 //   firstName varchar(100) NOT NULL, middleName varchar(100) NULL,
@@ -346,7 +469,7 @@ export const createTripBookingModel = async (data) => {
     toInt(data.baggages), // baggageTotal INT NOT NULL
     toText(data.vehicle_category, 50), // vehicle_category varchar(50)
     toText(data.vehicle_model, 100), // vehicle_model varchar(100)
-    toText(data.city, 100) ?? "India", // city
+    toStoredCity(toText(data.city, 100) ?? "global"), // city ("India" -> "global")
   ];
 
   try {
@@ -392,16 +515,15 @@ export const createTripBookingModel = async (data) => {
 
 // ================= GET ALL TRIP BOOKINGS =================
 
-export const getAllTripBookings = async (city, userCities = [], date) => {
+export const getAllTripBookings = async (
+  city,
+  userCities = [],
+  date,
+  isAdmin = false,
+) => {
   try {
-    // user ki assigned cities (Gurgaon -> gurgaon + gurugram) + India wali sab ke liye
-    const assigned = buildAllowedCities(
-      Array.isArray(userCities)
-        ? userCities.filter((c) => typeof c === "string" && c.trim())
-        : [],
-    );
-
-    const allowedCities = [...new Set([...assigned, ...GLOBAL_CITIES])];
+    const scope = buildCityScope({ city, userCities, isAdmin, column: "city" });
+    if (!scope) return [];
 
     let query = `
       SELECT
@@ -431,25 +553,10 @@ export const getAllTripBookings = async (city, userCities = [], date) => {
     const conditions = [];
     const params = [];
 
-    // ── City filter (assigned cities + India) ──
-    if (city && city.toLowerCase() !== "all") {
-      // Gurgaon/Gurugram dono variants
-      const selectedList = buildAllowedCities([city]);
-
-      // user ko ye city access nahi hai
-      const hasAccess = selectedList.some((c) => allowedCities.includes(c));
-      if (!hasAccess) {
-        return [];
-      }
-
-      const placeholders = selectedList.map(() => "?").join(", ");
-      conditions.push(`LOWER(TRIM(city)) IN (${placeholders})`);
-      params.push(...selectedList);
-    } else {
-      // "all" -> user ki apni cities + India
-      const placeholders = allowedCities.map(() => "?").join(", ");
-      conditions.push(`LOWER(TRIM(city)) IN (${placeholders})`);
-      params.push(...allowedCities);
+    // ── City filter (admin: sab / user: assigned + global) ──
+    if (scope.sql) {
+      conditions.push(scope.sql);
+      params.push(...scope.params);
     }
 
     // ── Date filter (YYYY-MM-DD) — "all" ya empty ho to koi date filter nahi ──
@@ -467,7 +574,7 @@ export const getAllTripBookings = async (city, userCities = [], date) => {
       params.push(date, date);
     }
 
-    query += ` WHERE ${conditions.join(" AND ")} ORDER BY id DESC`;
+    query += `${conditions.length ? ` WHERE ${conditions.join(" AND ")}` : ""} ORDER BY id DESC`;
 
     const [rows] = await pool.execute(query, params);
 
@@ -515,7 +622,12 @@ export const markTripBookingAsRead = async (id) => {
 
 const ALLOWED_ACTIONS = ["RFQ", "Lost", "Ringing", "Call back", "Other"];
 
-export const updateWebsiteGacAction = async (id, action, userCities = []) => {
+export const updateWebsiteGacAction = async (
+  id,
+  action,
+  userCities = [],
+  isAdmin = false,
+) => {
   try {
     if (!ALLOWED_ACTIONS.includes(action)) {
       throw new Error(
@@ -523,20 +635,22 @@ export const updateWebsiteGacAction = async (id, action, userCities = []) => {
       );
     }
 
-    const allowedCities = [
-      ...new Set([...buildAllowedCities(userCities), "india"]),
-    ];
+    const scope = buildCityScope({
+      city: "all",
+      userCities,
+      isAdmin,
+      column: "city",
+    });
 
-    const placeholders = allowedCities.map(() => "?").join(", ");
-
-    const query = `
+    const [result] = await pool.execute(
+      `
       UPDATE website_gac
       SET action = ?
       WHERE id = ?
-        AND LOWER(TRIM(city)) IN (${placeholders})
-    `;
-
-    const [result] = await pool.execute(query, [action, id, ...allowedCities]);
+        ${scope.sql ? `AND ${scope.sql}` : ""}
+      `,
+      [action, id, ...scope.params],
+    );
 
     return result;
   } catch (error) {
