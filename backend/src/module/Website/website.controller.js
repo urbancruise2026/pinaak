@@ -235,10 +235,12 @@ export const updateWebsiteGacActionController = asyncHandler(
       throw new ApiError(404, "Record not found or you don't have access");
     }
 
-    return res
-      .status(200)
-      .json(
-        new ApiResponse(200, { id, action }, "Action updated successfully"),
-      );
+   return res.status(200).json(
+  new ApiResponse(
+    200,
+    { id, action, is_read: result.is_read },
+    "Action updated successfully",
+  ),
+);
   },
 );

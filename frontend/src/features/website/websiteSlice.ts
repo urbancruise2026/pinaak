@@ -250,12 +250,13 @@ const websiteGacSlice = createSlice({
 
       // ================= UPDATE WEBSITE GAC ACTION =================
       .addCase(updateWebsiteGacActionThunk.fulfilled, (state, action) => {
-        const lead = state.data.find((item) => item.id === action.payload.id);
+  const lead = state.data.find((item) => item.id === action.payload.id);
 
-        if (lead) {
-          lead.action = action.payload.action;
-        }
-      })
+  if (lead) {
+    lead.action = action.payload.action;
+    if (action.payload.is_read === 1) lead.is_read = 1; // only ever up, never back to unread
+  }
+})
       .addCase(updateWebsiteGacActionThunk.rejected, (state, action) => {
         state.error = action.payload as string;
       });
