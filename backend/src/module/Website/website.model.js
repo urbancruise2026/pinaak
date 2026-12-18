@@ -639,20 +639,50 @@ export const updateWebsiteGacAction = async (
       city: "all",
       userCities,
       isAdmin,
-      column: "city",
+      column: "g.city",
     });
 
+    // Action always changes.
+    // is_read becomes 1 ONLY if this enquiry's customer (phone match, latest customer)
+    // has a lead with a status. Otherwise is_read is left as it is (IVR decides).
     const [result] = await pool.execute(
       `
-      UPDATE website_gac
-      SET action = ?
-      WHERE id = ?
+      UPDATE website_gac g
+      SET
+        g.action = ?,
+        g.is_read = IF(
+          EXISTS (
+            SELECT 1
+            FROM leads l
+            WHERE l.customer_id = (
+                SELECT MAX(c.id)
+                FROM customers c
+                WHERE c.customerPhone IS NOT NULL AND c.customerPhone <> ''
+                  AND RIGHT(REPLACE(REPLACE(c.customerPhone, ' ', ''), '-', ''), 10)
+                    = RIGHT(REPLACE(REPLACE(g.phone, ' ', ''), '-', ''), 10)
+              )
+              AND l.status IS NOT NULL AND l.status <> ''
+          ),
+          1,
+          g.is_read
+        )
+      WHERE g.id = ?
         ${scope.sql ? `AND ${scope.sql}` : ""}
       `,
       [action, id, ...scope.params],
     );
 
-    return result;
+    // is_read after the update, so the UI can show the right status right away
+    let is_read = null;
+    if (result.affectedRows > 0) {
+      const [[row]] = await pool.execute(
+        `SELECT is_read FROM website_gac WHERE id = ?`,
+        [id],
+      );
+      is_read = row ? Number(row.is_read) : null;
+    }
+
+    return { ...result, is_read };
   } catch (error) {
     throw new Error(`updateWebsiteGacAction failed: ${error.message}`);
   }

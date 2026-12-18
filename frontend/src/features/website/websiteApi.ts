@@ -324,12 +324,14 @@ export const markTripBookingReadApi = async (id: number): Promise<void> => {
 export const updateWebsiteGacActionApi = async (
   id: number,
   action: GacAction,
-): Promise<{ id: number; action: GacAction }> => {
+): Promise<{ id: number; action: GacAction; is_read: number | null }> => {
   try {
-    await axiosInstance.patch(`/website-gac/gac/${id}/action`, { action });
+    const res = await axiosInstance.patch<
+      ApiResponse<{ id: number | string; action: GacAction; is_read: number | null }>
+    >(`/website-gac/gac/${id}/action`, { action });
 
-    // server ka string id use mat karo, original number id return karo
-    return { id, action };
+    // keep the original number id (server may return a string)
+    return { id, action, is_read: res.data.data?.is_read ?? null };
   } catch (error: any) {
     console.error(
       "❌ Update Website GAC Action Error:",
