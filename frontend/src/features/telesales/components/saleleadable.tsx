@@ -26,12 +26,15 @@ import {
   updateRealtimeAssignedLead,
 } from "@/features/user/accessSlice";
 
+import { createPortal } from "react-dom";
 import {
   Eye,
   Edit,
   RefreshCw,
   MessageCirclePlus,
   FileSpreadsheet,
+  MoreHorizontal, // 3-dot icon
+  IndianRupee,  // optional, replaces the 💰 emoji
 } from "lucide-react";
 import {
   useLeadColumns,
@@ -92,7 +95,119 @@ const BG_CLASS_TO_HEX: Record<string, string> = {
   "bg-cyan-200": "#a5f3fc",
   "bg-slate-50": "#f8fafc",
 };
+type ActionItem = {
+  key: string;
+  label: string;
+  icon: React.ReactNode;
+  onClick: () => void;
+  colorClass?: string;
+  hidden?: boolean;
+};
 
+function ActionsMenu({ items }: { items: ActionItem[] }) {
+  const [open, setOpen] = useState(false);
+  const [pos, setPos] = useState<{ top: number; left: number }>({
+    top: 0,
+    left: 0,
+  });
+  const btnRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  const MENU_WIDTH = 190;
+  const visibleItems = items.filter((i) => !i.hidden);
+
+  const toggle = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (open) return setOpen(false);
+
+    const rect = btnRef.current?.getBoundingClientRect();
+    if (rect) {
+      const estimatedHeight = visibleItems.length * 36 + 8;
+      const openUp = rect.bottom + estimatedHeight > window.innerHeight;
+      setPos({
+        top: openUp ? rect.top - estimatedHeight : rect.bottom + 4,
+        left: Math.max(8, rect.right - MENU_WIDTH), // right-align to button
+      });
+    }
+    setOpen(true);
+  };
+
+  // close on outside click / scroll / resize / Escape
+  useEffect(() => {
+    if (!open) return;
+    const close = () => setOpen(false);
+    const onDown = (e: MouseEvent) => {
+      if (
+        !menuRef.current?.contains(e.target as Node) &&
+        !btnRef.current?.contains(e.target as Node)
+      )
+        setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    window.addEventListener("resize", close);
+    window.addEventListener("scroll", close, true); // true = catches table scroll
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+      window.removeEventListener("resize", close);
+      window.removeEventListener("scroll", close, true);
+    };
+  }, [open]);
+
+  return (
+    <>
+     <button
+  ref={btnRef}
+  type="button"
+  onClick={toggle}
+  className="flex items-center justify-center w-9 h-9 rounded-lg text-white shadow-sm transition-colors bg-[#3F6212] hover:bg-[#365314]"
+  style={open ? { backgroundColor: "#365314" } : undefined}
+  title="Actions"
+  aria-haspopup="menu"
+  aria-expanded={open}
+>
+  <MoreHorizontal size={24} strokeWidth={3} />
+</button>
+
+      {open &&
+        createPortal(
+          <div
+            ref={menuRef}
+            role="menu"
+            style={{
+              position: "fixed",
+              top: pos.top,
+              left: pos.left,
+              width: MENU_WIDTH,
+              zIndex: 9999,
+            }}
+            className="py-1 bg-white border rounded-lg shadow-lg border-slate-200"
+          >
+            {visibleItems.map((item) => (
+              <button
+                key={item.key}
+                type="button"
+                role="menuitem"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setOpen(false);
+                  item.onClick();
+                }}
+                className="flex items-center w-full gap-2 px-3 py-2 text-sm font-semibold text-left text-slate-700 hover:bg-slate-100"
+              >
+                <span className={item.colorClass}>{item.icon}</span>
+                {item.label}
+              </button>
+            ))}
+          </div>,
+          document.body,
+        )}
+    </>
+  );
+}
 export default function LeadsTable() {
   const [searchTerm, setSearchTerm] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
@@ -321,92 +436,74 @@ export default function LeadsTable() {
   };
 
   const actionsColumn: LeadColumn = {
-    key: "actions",
-    label: "Actions",
-    render: (lead: LeadRecord) => (
-      <div className="flex gap-1 justify-evenly">
-        {/* Rate Quotation Button → full page (like Edit) */}
-        <button
-          onClick={(e) => {
-            e.stopPropagation();
-            setRateQuotationLead(lead);
-          }}
-          className="px-2 py-1 text-xs font-semibold text-white bg-green-600 rounded hover:bg-green-700 flex items-center justify-center"
-          title="Rate Quotation"
-        >
-          💰{" "}
-        </button>
-
-        {/* DSR Button → full page (like Rate Quotation) */}
-        <button
-          onClick={(e) => {
-            e.stopPropagation();
-            setDsrLead(lead);
-          }}
-          className="px-2 py-1 text-xs font-semibold text-white bg-purple-600 rounded hover:bg-purple-700 flex items-center justify-center"
-          title="Add DSR"
-        >
-          <FileSpreadsheet size={14} />
-        </button>
-
-        {/* View Button */}
-        <button
-          onClick={(e) => {
-            e.stopPropagation();
-            setDetailLead(lead);
-            setIsDetailModalOpen(true);
-          }}
-          className="px-2 py-1 text-white bg-blue-600 rounded hover:bg-blue-700 flex items-center justify-center"
-          title="View"
-        >
-          <Eye size={14} />
-        </button>
-
-        {/* Edit Button */}
-        <button
-          onClick={(e) => {
-            e.stopPropagation();
-            setDetailLead(lead);
-            setIsEditMode(true);
-          }}
-          className="px-2 py-1 text-white bg-yellow-900 rounded hover:bg-yellow-950 flex items-center justify-center"
-          title="Edit"
-        >
-          <Edit size={14} />
-        </button>
-
-        {/* Follow Up Button */}
-        <button
-          onClick={(e) => {
-            e.stopPropagation();
-            setFollowUpLead(lead);
-            setIsFollowUpModalOpen(true);
-          }}
-          className="px-2 py-1 text-xs font-semibold text-white bg-orange-600 rounded hover:bg-orange-700 flex items-center justify-center"
-          title="Add FollowUp"
-        >
-          <MessageCirclePlus size={20} />
-        </button>
-
-        {/* Swap Advisor (City Manager only) */}
-        {currentUser?.role_name === "City Manager" && (
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
+  key: "actions",
+  label: "Actions",
+  render: (lead: LeadRecord) => (
+    <div className="flex justify-center">
+      <ActionsMenu
+        items={[
+          {
+            key: "rate",
+            label: "Rate Quotation",
+            icon: <IndianRupee size={14} />,
+            colorClass: "text-green-600",
+            onClick: () => setRateQuotationLead(lead),
+          },
+          {
+            key: "dsr",
+            label: "Add DSR",
+            icon: <FileSpreadsheet size={14} />,
+            colorClass: "text-purple-600",
+            onClick: () => setDsrLead(lead),
+          },
+          {
+            key: "view",
+            label: "View",
+            icon: <Eye size={14} />,
+            colorClass: "text-blue-600",
+            onClick: () => {
+              setDetailLead(lead);
+              setIsDetailModalOpen(true);
+            },
+          },
+          {
+            key: "edit",
+            label: "Edit",
+            icon: <Edit size={14} />,
+            colorClass: "text-yellow-900",
+            onClick: () => {
+              setDetailLead(lead);
+              setIsEditMode(true);
+            },
+          },
+          {
+            key: "followup",
+            label: "Add FollowUp",
+            icon: <MessageCirclePlus size={14} />,
+            colorClass: "text-orange-600",
+            onClick: () => {
+              setFollowUpLead(lead);
+              setIsFollowUpModalOpen(true);
+            },
+          },
+          {
+            key: "swap",
+            label: "Swap Advisor",
+            icon: <RefreshCw size={14} />,
+            colorClass: "text-cyan-600",
+            hidden: currentUser?.role_name !== "City Manager",
+            onClick: () => {
               setSelectedLead(lead);
               setIsSwapModalOpen(true);
-            }}
-            className="px-2 py-1 text-white bg-cyan-600 rounded hover:bg-cyan-700 flex items-center justify-center"
-            title="Swap Advisor"
-          >
-            <RefreshCw size={14} />
-          </button>
-        )}
-      </div>
-    ),
-    accessor: () => "",
-    sticky: false,
-  };
+            },
+          },
+        ]}
+      />
+    </div>
+  ),
+  accessor: () => "",
+  sticky: false,
+};
 
   const columns: LeadColumn[] = useMemo(() => {
     const withoutActions = hookColumns.filter((col) => col.key !== "actions");

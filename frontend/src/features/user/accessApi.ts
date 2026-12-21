@@ -5,6 +5,7 @@ import { getErrorMessage } from "@/lib/getErrorMessage";
 export interface TravelAdvisor {
   id: number;
   fullName: string;
+  todayCount?: number;
 }
 
 interface AssignResponse {

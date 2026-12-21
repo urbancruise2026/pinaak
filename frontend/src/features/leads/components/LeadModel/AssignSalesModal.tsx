@@ -194,13 +194,10 @@ const AssignSalesModal = ({ isOpen, onClose, leadId, cityId }: any) => {
 
                                 <span>{advisor.fullName || advisor.name}</span>
 
-                                <span
-                                  className={`text-xs ${
-                                    isOnline ? "text-green-600" : "text-red-600"
-                                  }`}
-                                >
-                                  {isOnline ? "Online" : "Offline"}
-                                </span>
+                                <span className={`text-xs ${isOnline ? "text-green-600" : "text-red-600"}`}>
+  {isOnline ? "Online" : "Offline"}
+  {typeof advisor.todayCount === "number" && ` (${advisor.todayCount})`}
+</span>
                               </div>
 
                               {selectedAdvisorId === advisor.id && (

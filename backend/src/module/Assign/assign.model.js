@@ -5,6 +5,43 @@ import {
   resolveFinancialYear,
 } from "../../utils/financialYear.js";
 
+// IST date, correct even when the server runs in UTC
+const istToday = () =>
+  new Date(Date.now() + 330 * 60 * 1000).toISOString().slice(0, 10);
+
+// { [advisorId]: count } for today (IST)
+export const getTodayAssignedCounts = async (advisorIds = []) => {
+  const ids = advisorIds.map(Number).filter(Number.isFinite);
+  if (ids.length === 0) return {};
+
+  const today = istToday();
+  const placeholders = ids.map(() => "?").join(",");
+
+  const [rows] = await pool.query(
+    `
+    SELECT l.advisor_id, COUNT(*) AS cnt
+    FROM leads l
+    WHERE l.advisor_id IN (${placeholders})
+      AND (l.unwanted_status IS NULL OR l.unwanted_status != 'unwanted')
+      AND (
+        (l.created_at >= ? AND l.created_at < DATE_ADD(?, INTERVAL 1 DAY))
+        OR EXISTS (
+          SELECT 1
+          FROM swap_leads sl
+          WHERE sl.lead_id = l.id
+            AND sl.new_advisor_id = l.advisor_id
+            AND sl.swapped_at >= ?
+            AND sl.swapped_at < DATE_ADD(?, INTERVAL 1 DAY)
+        )
+      )
+    GROUP BY l.advisor_id
+    `,
+    [...ids, today, today, today, today],
+  );
+
+  return Object.fromEntries(rows.map((r) => [Number(r.advisor_id), Number(r.cnt)]));
+};
+
 export const findTravelAdvisorsByCityId = async (cityId) => {
   if (!cityId) throw new Error("City ID is required");
 
