@@ -19,19 +19,10 @@ import {
   createTripBooking,
   markTripBookingRead,
 } from "./website.service.js";
-
-// ================= ADMIN CHECK =================
-// Frontend (lib/roles.ts) jaisa hi: role_name pehle, nahi to access_role.
-// "Super Admin" / "super_admin" / "admin" -> admin (sab cities dikhengi)
-const ADMIN_ROLES = ["superadmin", "admin"];
-
-const isAdminUser = (user) => {
-  const raw = String(user?.role_name ?? "").trim() || user?.access_role;
-  const role = String(raw ?? "")
-    .toLowerCase()
-    .replace(/[\s_-]+/g, "");
-  return ADMIN_ROLES.includes(role);
-};
+import {
+  isAdminUser,
+  canReceiveWebsiteAlerts,
+} from "../../utils/websiteAccess.js";
 
 const isDate = (v) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
 
@@ -103,7 +94,20 @@ export const getWebsiteGacController = asyncHandler(async (req, res) => {
 // ================= PENDING / UNREAD (reminder popup) =================
 
 export const getPendingEnquiriesController = asyncHandler(async (req, res) => {
-  // GAC ka unread IVR se decide hota hai, isliye pehle sync
+  // not eligible -> empty, no popup
+  if (!canReceiveWebsiteAlerts(req.user)) {
+    return res.status(200).json(
+      new ApiResponse(
+        200,
+        {
+          gac: { count: 0, items: [] },
+          gaq: { count: 0, items: [] },
+        },
+        "Pending enquiries fetched",
+      ),
+    );
+  }
+
   await syncGacReadFromIvr();
 
   const data = await getPendingEnquiries(

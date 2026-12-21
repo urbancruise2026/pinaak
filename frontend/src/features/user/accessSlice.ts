@@ -48,6 +48,7 @@ interface LongDurationLeadsState {
 export interface TravelAdvisor {
   id: number;
   fullName: string;
+  todayCount?: number;
 }
 
 export interface StatusCounts {

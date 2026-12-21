@@ -10,6 +10,7 @@ import WebsiteEnquiryAlerts from "./WebsiteEnquiryAlerts";
 
 const PUBLIC_ROUTES = ["/gac-form"];
 const ADMIN_ROLES = ["superadmin", "admin"];
+const PRESALES_ROLES = ["pre-sales executive", "presales", "presale"];
 
 export default function GlobalWidgets() {
   const rawPathname = usePathname();
@@ -20,14 +21,27 @@ export default function GlobalWidgets() {
 
   if (PUBLIC_ROUTES.includes(pathname)) return null;
 
-  const isAdmin = ADMIN_ROLES.includes(resolveRole(currentUser));
+  const raw = (currentUser as any) ?? {};
+  const data = raw?.data ?? raw;
+  const role = resolveRole(currentUser);
+  const department = String(data?.department ?? "")
+    .toLowerCase()
+    .trim();
+
+  const isAdmin = ADMIN_ROLES.includes(role);
+
+  const canSeeWebsiteAlerts =
+    isAdmin ||
+    PRESALES_ROLES.includes(role) ||
+    // remove the department check to allow all SEO TL
+    (role === "seo tl" && department === "digital marketing");
 
   return (
     <>
       <AuthInitializer />
       <GlobalLeadPopup />
-      {currentUser?.id && (
-        <WebsiteEnquiryAlerts user={currentUser} isAdmin={isAdmin} />
+      {data?.id && canSeeWebsiteAlerts && (
+        <WebsiteEnquiryAlerts user={data} isAdmin={isAdmin} />
       )}
     </>
   );

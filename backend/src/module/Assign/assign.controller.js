@@ -4,6 +4,7 @@ import { ApiError } from "../../utils/ApiError.js";
 import { ApiResponse } from "../../utils/ApiResponse.js";
 import { asyncHandler } from "../../utils/asyncHandler.js";
 import { getLeadById } from "../Leads/lead.model.js";
+import { canSeeAdvisorLeadCount } from "../../utils/websiteAccess.js";
 
 import {
   assignTravelAdvisorToLead,
@@ -15,6 +16,7 @@ import {
   getLongDurationLeads,
   getSwapLeadsByAdvisorId,
   swapTravelAdvisorForLead,
+  getTodayAssignedCounts
 } from "./assign.model.js";
 import { findZoneCityRegion } from "./assign.service.js";
 
@@ -30,9 +32,16 @@ const getTravelAdvisorsByCityId = asyncHandler(async (req, res) => {
     throw new ApiError(404, "No Travel Advisors found for this city");
   }
 
+  // Today's count only for admin / superadmin / presales
+  let result = users;
+  if (canSeeAdvisorLeadCount(req.user)) {
+    const counts = await getTodayAssignedCounts(users.map((u) => u.id));
+    result = users.map((u) => ({ ...u, todayCount: counts[u.id] ?? 0 }));
+  }
+
   return res
     .status(200)
-    .json(new ApiResponse(200, users, "Travel Advisors fetched successfully"));
+    .json(new ApiResponse(200, result, "Travel Advisors fetched successfully"));
 });
 //git status buils
 //hello
