@@ -198,6 +198,7 @@ export const fetchStatusWiseReport = createAsyncThunk(
       regionId?: string;
       zoneId?: string;
       cityId?: string;
+      includeInactive?: boolean;
     } = {},
     { rejectWithValue },
   ) => {

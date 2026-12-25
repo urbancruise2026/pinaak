@@ -185,6 +185,7 @@ const Empreport = () => {
                 regionId: selectedRegion || undefined,
                 zoneId: selectedZone || undefined,
                 cityId: selectedCity || undefined,
+                includeInactive: true,
               }),
             ).unwrap();
             return { month, data: result?.data || [] };
@@ -215,11 +216,11 @@ const Empreport = () => {
       const monthData = ALL_MONTHSData[month] || [];
       for (const item of monthData) {
         const name = capitalizeName(item.adviser_name);
-        let emp = employeeMap.get(name);
-        if (!emp) {
-          emp = { adviser_name: name, months: {} };
-          employeeMap.set(name, emp);
-        }
+        let emp = employeeMap.get(item.adviser_id);
+if (!emp) {
+  emp = { adviser_name: name, isActive: item.is_active !== false, months: {} };
+  employeeMap.set(item.adviser_id, emp);
+}
         emp.months[month] = {
           new: formatValue(item.new),
           kyc: formatValue(item.kyc),
@@ -250,7 +251,23 @@ const Empreport = () => {
         if (!emp.months[month]) emp.months[month] = { ...emptyMonthData };
       }
     }
-    setProcessedData(finalData);
+   // Most bookings in the selected FY on top; same bookings → A to Z
+const totalBookings = (emp: any) =>
+  ALL_MONTHS.reduce((sum, m) => sum + (Number(emp.months[m]?.book) || 0), 0);
+
+// hide inactive users who have no leads in this FY
+const visible = finalData.filter(
+  (e) => e.isActive || ALL_MONTHS.some((m) => e.months[m].total !== "-"),
+);
+
+visible.sort(
+  (a, b) =>
+    Number(b.isActive) - Number(a.isActive) || // active first
+    totalBookings(b) - totalBookings(a) ||
+    a.adviser_name.localeCompare(b.adviser_name),
+);
+
+setProcessedData(visible);
   }, [ALL_MONTHSData]);
 
   const grandTotal = useMemo(() => {
@@ -865,236 +882,248 @@ const Empreport = () => {
                 setExpandedCard(isExpanded ? null : empIdx);
 
               return (
-                <div
-                  key={empIdx}
-                  className={`overflow-hidden rounded-2xl border-2 border-teal-300/80 bg-white shadow-[0_6px_20px_rgba(13,148,136,0.12)] transition-all duration-300 hover:shadow-xl ${isExpanded ? "shadow-2xl ring-2 ring-emerald-400" : ""}`}
-                >
-                  {/* Employee Header */}
+                <React.Fragment key={empIdx}>
+                  {/* separator: shows once, before the first inactive employee */}
+                  {!employee.isActive &&
+                    (empIdx === 0 || processedData[empIdx - 1].isActive) && (
+                      <div className="col-span-full flex items-center gap-3 py-2">
+                        <span className="h-px border border-slate-700 flex-1 bg-slate-300" />
+                        <span className="text-sm font-bold text-slate-700">
+                          Inactive Employees
+                        </span>
+                        <span className="h-px flex-1 bg-slate-300 border border-slate-700" />
+                      </div>
+                    )}
                   <div
-                    role="button"
-                    tabIndex={0}
-                    aria-expanded={isExpanded}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" || e.key === " ") {
-                        e.preventDefault();
-                        toggleCard();
-                      }
-                    }}
-                    className={`sticky top-[var(--sticky-top,0)] z-10 cursor-pointer bg-gradient-to-r px-3 py-2.5 ${
-                      isGreen
-                        ? "from-emerald-950 to-emerald-800"
-                        : "from-blue-950 to-blue-800"
-                    }`}
-                    onClick={toggleCard}
+                    className={`overflow-hidden rounded-2xl border-2 border-teal-300/80 bg-white shadow-[0_6px_20px_rgba(13,148,136,0.12)] transition-all duration-300 hover:shadow-xl ${isExpanded ? "shadow-2xl ring-2 ring-emerald-400" : ""}`}
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex min-w-0 items-center gap-2.5">
-                        <span
-                          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-base font-extrabold text-white ${
-                            isGreen ? "bg-emerald-400" : "bg-blue-400"
-                          }`}
-                          aria-hidden="true"
-                        >
-                          {employee.adviser_name?.charAt(0)}
-                        </span>
-                        <h2
-                          className="truncate text-lg font-extrabold uppercase tracking-wide text-white"
-                          title={employee.adviser_name}
-                        >
-                          {employee.adviser_name}
-                        </h2>
-                      </div>
+                    {/* Employee Header */}
+                    <div
+                      role="button"
+                      tabIndex={0}
+                      aria-expanded={isExpanded}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          toggleCard();
+                        }
+                      }}
+                      className={`sticky top-[var(--sticky-top,0)] z-10 cursor-pointer bg-gradient-to-r px-3 py-2.5 ${
+                        isGreen
+                          ? "from-emerald-950 to-emerald-800"
+                          : "from-blue-950 to-blue-800"
+                      }`}
+                      onClick={toggleCard}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <span
+                            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-base font-extrabold text-white ${
+                              isGreen ? "bg-emerald-400" : "bg-blue-400"
+                            }`}
+                            aria-hidden="true"
+                          >
+                            {employee.adviser_name?.charAt(0)}
+                          </span>
+                          <h2
+                            className="truncate text-lg font-extrabold uppercase tracking-wide text-white"
+                            title={employee.adviser_name}
+                          >
+                            {employee.adviser_name}
+                          </h2>
+                        </div>
 
-                      <div className="flex shrink-0 items-center gap-2">
-                        <span className="whitespace-nowrap text-sm font-semibold text-white/90">
-                          Total: {empYearlyTotal}
-                        </span>
-                        <span className="rounded-full bg-white px-2.5 py-0.5 text-sm font-extrabold text-emerald-700 shadow-md">
-                          {bookingPercent}%
-                        </span>
+                        <div className="flex shrink-0 items-center gap-2">
+                          <span className="whitespace-nowrap text-sm font-semibold text-white/90">
+                            Total: {empYearlyTotal}
+                          </span>
+                          <span className="rounded-full bg-white px-2.5 py-0.5 text-sm font-extrabold text-emerald-700 shadow-md">
+                            {bookingPercent}%
+                          </span>
+                        </div>
+                      </div>
+                      <div className="mt-2 h-1 overflow-hidden rounded-full bg-white/20">
+                        <div
+                          className="h-full rounded-full bg-white transition-all duration-500"
+                          style={{
+                            width: `${Math.min(100, contributionPercent)}%`,
+                          }}
+                        />
                       </div>
                     </div>
-                    <div className="mt-2 h-1 overflow-hidden rounded-full bg-white/20">
-                      <div
-                        className="h-full rounded-full bg-white transition-all duration-500"
-                        style={{
-                          width: `${Math.min(100, contributionPercent)}%`,
-                        }}
-                      />
-                    </div>
-                  </div>
 
-                  {/* Table */}
-                  <div className="overflow-x-auto px-1 pb-1">
-                    <table className="w-full text-xs">
-                      <thead className="sticky top-0 z-10">
-                        <tr className="border-b border-slate-200 bg-white">
-                          <th className="px-1.5 py-1.5 text-left text-[12px] font-semibold text-slate-600">
-                            Month
-                          </th>
-                          <th
-                            className={`px-0.5 py-1.5 text-center text-[12px] font-semibold ${getHeadingColor("NEW")}`}
-                          >
-                            NEW
-                          </th>
-                          <th
-                            className={`px-0.5 py-1.5 text-center text-[12px] font-semibold ${getHeadingColor("KYC")}`}
-                          >
-                            KYC
-                          </th>
-                          <th
-                            className={`px-0.5 py-1.5 text-center text-[12px] font-semibold ${getHeadingColor("RFQ")}`}
-                          >
-                            RFQ
-                          </th>
-                          <th
-                            className={`px-0.5 py-1.5 text-center text-[12px] font-semibold ${getHeadingColor("HOT")}`}
-                          >
-                            HOT
-                          </th>
-                          <th
-                            className={`px-0.5 py-1.5 text-center text-[12px] font-semibold ${getHeadingColor("VEH")}`}
-                          >
-                            VEH
-                          </th>
-                          <th
-                            className={`px-0.5 py-1.5 text-center text-[12px] font-semibold ${getHeadingColor("LST")}`}
-                          >
-                            LST
-                          </th>
-                          <th
-                            className={`px-0.5 py-1.5 text-center text-[12px] font-semibold ${getHeadingColor("BK")}`}
-                          >
-                            BK
-                          </th>
-                          <th className="px-0.5 py-1.5 text-center text-[13px] font-semibold text-black">
-                            TTL
-                          </th>
-                          <th className="group relative cursor-help overflow-visible px-0.5 py-1.5 text-center text-[14px] font-semibold text-teal-600">
-                            %
-                            {/* opens downwards + right-aligned so the card never clips it */}
-                            <div className="absolute right-0 top-full z-[999] mt-1 hidden flex-col items-end whitespace-nowrap rounded bg-gray-800 px-2 py-1 text-xs font-medium text-white shadow-lg group-hover:flex">
-                              <div className="absolute -top-1 right-3 h-2 w-2 rotate-45 bg-gray-800" />
-                              <span className="relative">(BK ÷ TTL) × 100</span>
-                            </div>
-                          </th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {ALL_MONTHS.map((month) => {
-                          const d = employee.months[month];
-                          const monthTotal =
-                            d?.total !== "-" ? Number(d?.total || 0) : 0;
-                          const bookVal =
-                            d?.book !== "-" && d?.book ? Number(d.book) : 0;
-                          const monthContrib =
-                            monthTotal > 0
-                              ? Math.round((bookVal / monthTotal) * 100)
-                              : 0;
-                          return (
-                            <tr
-                              key={month}
-                              className={`border-b border-slate-100/80 transition-colors ${getRowColor(month)}`}
+                    {/* Table */}
+                    <div className="overflow-x-auto px-1 pb-1">
+                      <table className="w-full text-xs">
+                        <thead className="sticky top-0 z-10">
+                          <tr className="border-b border-slate-200 bg-white">
+                            <th className="px-1.5 py-1.5 text-left text-[12px] font-semibold text-slate-600">
+                              Month
+                            </th>
+                            <th
+                              className={`px-0.5 py-1.5 text-center text-[12px] font-semibold ${getHeadingColor("NEW")}`}
                             >
-                              <td className="whitespace-nowrap px-1.5 py-[3px] text-[12px] font-semibold text-slate-700">
-                                {month}
-                              </td>
-                              <td
-                                className={`px-0.5 py-[3px] text-center text-[12px] font-bold ${getStatusColor("new")}`}
+                              NEW
+                            </th>
+                            <th
+                              className={`px-0.5 py-1.5 text-center text-[12px] font-semibold ${getHeadingColor("KYC")}`}
+                            >
+                              KYC
+                            </th>
+                            <th
+                              className={`px-0.5 py-1.5 text-center text-[12px] font-semibold ${getHeadingColor("RFQ")}`}
+                            >
+                              RFQ
+                            </th>
+                            <th
+                              className={`px-0.5 py-1.5 text-center text-[12px] font-semibold ${getHeadingColor("HOT")}`}
+                            >
+                              HOT
+                            </th>
+                            <th
+                              className={`px-0.5 py-1.5 text-center text-[12px] font-semibold ${getHeadingColor("VEH")}`}
+                            >
+                              VEH
+                            </th>
+                            <th
+                              className={`px-0.5 py-1.5 text-center text-[12px] font-semibold ${getHeadingColor("LST")}`}
+                            >
+                              LST
+                            </th>
+                            <th
+                              className={`px-0.5 py-1.5 text-center text-[12px] font-semibold ${getHeadingColor("BK")}`}
+                            >
+                              BK
+                            </th>
+                            <th className="px-0.5 py-1.5 text-center text-[13px] font-semibold text-black">
+                              TTL
+                            </th>
+                            <th className="group relative cursor-help overflow-visible px-0.5 py-1.5 text-center text-[14px] font-semibold text-teal-600">
+                              %
+                              {/* opens downwards + right-aligned so the card never clips it */}
+                              <div className="absolute right-0 top-full z-[999] mt-1 hidden flex-col items-end whitespace-nowrap rounded bg-gray-800 px-2 py-1 text-xs font-medium text-white shadow-lg group-hover:flex">
+                                <div className="absolute -top-1 right-3 h-2 w-2 rotate-45 bg-gray-800" />
+                                <span className="relative">(BK ÷ TTL) × 100</span>
+                              </div>
+                            </th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {ALL_MONTHS.map((month) => {
+                            const d = employee.months[month];
+                            const monthTotal =
+                              d?.total !== "-" ? Number(d?.total || 0) : 0;
+                            const bookVal =
+                              d?.book !== "-" && d?.book ? Number(d.book) : 0;
+                            const monthContrib =
+                              monthTotal > 0
+                                ? Math.round((bookVal / monthTotal) * 100)
+                                : 0;
+                            return (
+                              <tr
+                                key={month}
+                                className={`border-b border-slate-100/80 transition-colors ${getRowColor(month)}`}
                               >
-                                {d?.new || "-"}
-                              </td>
-                              <td
-                                className={`px-0.5 py-[3px] text-center text-[12px] font-bold ${getStatusColor("kyc")}`}
-                              >
-                                {d?.kyc || "-"}
-                              </td>
-                              <td
-                                className={`px-0.5 py-[3px] text-center text-[12px] font-bold ${getStatusColor("rfq")}`}
-                              >
-                                {d?.rfq || "-"}
-                              </td>
-                              <td
-                                className={`px-0.5 py-[3px] text-center text-[12px] font-bold ${getStatusColor("hot")}`}
-                              >
-                                {d?.hot || "-"}
-                              </td>
-                              <td
-                                className={`px-0.5 py-[3px] text-center text-[12px] font-bold ${getStatusColor("vehn")}`}
-                              >
-                                {d?.vehn || "-"}
-                              </td>
-                              <td
-                                className={`px-0.5 py-[3px] text-center text-[12px] font-bold ${getStatusColor("lost")}`}
-                              >
-                                {d?.lost || "-"}
-                              </td>
-                              <td
-                                className={`px-0.5 py-[3px] text-center text-[12px] font-bold ${getStatusColor("book")}`}
-                              >
-                                {d?.book || "-"}
-                              </td>
-                              <td className="px-0.5 py-[3px] text-center text-[13px] font-extrabold text-black">
-                                {monthTotal === 0 ? "-" : monthTotal}
-                              </td>
-                              <td className="px-0.5 py-[3px] text-center text-[12px] font-bold text-teal-600">
-                                {monthContrib === 0 ? "-" : `${monthContrib}%`}
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                      <tfoot>
-                        <tr className="bg-gradient-to-r from-sky-100 to-emerald-100 font-bold">
-                          <td className="rounded-l-lg px-1.5 py-1.5 text-[13px] font-extrabold text-slate-800">
-                            Total
-                          </td>
-                          <td
-                            className={`px-0.5 py-1.5 text-center text-[13px] font-extrabold ${getStatusColor("new")}`}
-                          >
-                            {formatValue(yearSum(employee, "new"))}
-                          </td>
-                          <td
-                            className={`px-0.5 py-1.5 text-center text-[13px] font-extrabold ${getStatusColor("kyc")}`}
-                          >
-                            {formatValue(yearSum(employee, "kyc"))}
-                          </td>
-                          <td
-                            className={`px-0.5 py-1.5 text-center text-[13px] font-extrabold ${getStatusColor("rfq")}`}
-                          >
-                            {formatValue(yearSum(employee, "rfq"))}
-                          </td>
-                          <td
-                            className={`px-0.5 py-1.5 text-center text-[13px] font-extrabold ${getStatusColor("hot")}`}
-                          >
-                            {formatValue(yearSum(employee, "hot"))}
-                          </td>
-                          <td
-                            className={`px-0.5 py-1.5 text-center text-[13px] font-extrabold ${getStatusColor("vehn")}`}
-                          >
-                            {formatValue(yearSum(employee, "vehn"))}
-                          </td>
-                          <td
-                            className={`px-0.5 py-1.5 text-center text-[13px] font-extrabold ${getStatusColor("lost")}`}
-                          >
-                            {formatValue(yearSum(employee, "lost"))}
-                          </td>
-                          <td
-                            className={`px-0.5 py-1.5 text-center text-[13px] font-extrabold ${getStatusColor("book")}`}
-                          >
-                            {formatValue(yearSum(employee, "book"))}
-                          </td>
-                          <td className="px-0.5 py-1.5 text-center text-[14px] font-extrabold text-black">
-                            {empYearlyTotal === 0 ? "-" : empYearlyTotal}
-                          </td>
-                          <td className="rounded-r-lg px-0.5 py-1.5 text-center text-[13px] font-extrabold text-teal-600">
-                            {bookingPercent === 0 ? "-" : `${bookingPercent}%`}
-                          </td>
-                        </tr>
-                      </tfoot>
-                    </table>
+                                <td className="whitespace-nowrap px-1.5 py-[3px] text-[12px] font-semibold text-slate-700">
+                                  {month}
+                                </td>
+                                <td
+                                  className={`px-0.5 py-[3px] text-center text-[12px] font-bold ${getStatusColor("new")}`}
+                                >
+                                  {d?.new || "-"}
+                                </td>
+                                <td
+                                  className={`px-0.5 py-[3px] text-center text-[12px] font-bold ${getStatusColor("kyc")}`}
+                                >
+                                  {d?.kyc || "-"}
+                                </td>
+                                <td
+                                  className={`px-0.5 py-[3px] text-center text-[12px] font-bold ${getStatusColor("rfq")}`}
+                                >
+                                  {d?.rfq || "-"}
+                                </td>
+                                <td
+                                  className={`px-0.5 py-[3px] text-center text-[12px] font-bold ${getStatusColor("hot")}`}
+                                >
+                                  {d?.hot || "-"}
+                                </td>
+                                <td
+                                  className={`px-0.5 py-[3px] text-center text-[12px] font-bold ${getStatusColor("vehn")}`}
+                                >
+                                  {d?.vehn || "-"}
+                                </td>
+                                <td
+                                  className={`px-0.5 py-[3px] text-center text-[12px] font-bold ${getStatusColor("lost")}`}
+                                >
+                                  {d?.lost || "-"}
+                                </td>
+                                <td
+                                  className={`px-0.5 py-[3px] text-center text-[12px] font-bold ${getStatusColor("book")}`}
+                                >
+                                  {d?.book || "-"}
+                                </td>
+                                <td className="px-0.5 py-[3px] text-center text-[13px] font-extrabold text-black">
+                                  {monthTotal === 0 ? "-" : monthTotal}
+                                </td>
+                                <td className="px-0.5 py-[3px] text-center text-[12px] font-bold text-teal-600">
+                                  {monthContrib === 0 ? "-" : `${monthContrib}%`}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                        <tfoot>
+                          <tr className="bg-gradient-to-r from-sky-100 to-emerald-100 font-bold">
+                            <td className="rounded-l-lg px-1.5 py-1.5 text-[13px] font-extrabold text-slate-800">
+                              Total
+                            </td>
+                            <td
+                              className={`px-0.5 py-1.5 text-center text-[13px] font-extrabold ${getStatusColor("new")}`}
+                            >
+                              {formatValue(yearSum(employee, "new"))}
+                            </td>
+                            <td
+                              className={`px-0.5 py-1.5 text-center text-[13px] font-extrabold ${getStatusColor("kyc")}`}
+                            >
+                              {formatValue(yearSum(employee, "kyc"))}
+                            </td>
+                            <td
+                              className={`px-0.5 py-1.5 text-center text-[13px] font-extrabold ${getStatusColor("rfq")}`}
+                            >
+                              {formatValue(yearSum(employee, "rfq"))}
+                            </td>
+                            <td
+                              className={`px-0.5 py-1.5 text-center text-[13px] font-extrabold ${getStatusColor("hot")}`}
+                            >
+                              {formatValue(yearSum(employee, "hot"))}
+                            </td>
+                            <td
+                              className={`px-0.5 py-1.5 text-center text-[13px] font-extrabold ${getStatusColor("vehn")}`}
+                            >
+                              {formatValue(yearSum(employee, "vehn"))}
+                            </td>
+                            <td
+                              className={`px-0.5 py-1.5 text-center text-[13px] font-extrabold ${getStatusColor("lost")}`}
+                            >
+                              {formatValue(yearSum(employee, "lost"))}
+                            </td>
+                            <td
+                              className={`px-0.5 py-1.5 text-center text-[13px] font-extrabold ${getStatusColor("book")}`}
+                            >
+                              {formatValue(yearSum(employee, "book"))}
+                            </td>
+                            <td className="px-0.5 py-1.5 text-center text-[14px] font-extrabold text-black">
+                              {empYearlyTotal === 0 ? "-" : empYearlyTotal}
+                            </td>
+                            <td className="rounded-r-lg px-0.5 py-1.5 text-center text-[13px] font-extrabold text-teal-600">
+                              {bookingPercent === 0 ? "-" : `${bookingPercent}%`}
+                            </td>
+                          </tr>
+                        </tfoot>
+                      </table>
+                    </div>
                   </div>
-                </div>
+                </React.Fragment>
               );
             })}
           </div>

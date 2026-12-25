@@ -254,6 +254,7 @@ export const getMonthlyStatusWiseReport = async (
   month,
   year,
   advisorId = null,
+  includeInactive = false,
 ) => {
   // `year` is the calendar year of `month` (controller converts FY + month).
   month = month || currentMonthIST();
@@ -267,11 +268,10 @@ export const getMonthlyStatusWiseReport = async (
     const placeholders = advisorIds.map(() => "?").join(",");
 
     const [rows] = await hrmsPool.execute(
-      `SELECT 
-        id,
-        CONCAT_WS(' ', alias_name) AS adviser_name
-     FROM uc_staff
-     WHERE id IN (${placeholders})`,
+      // in the advisorId query, also select is_active
+`SELECT id, CONCAT_WS(' ', alias_name) AS adviser_name, is_active
+   FROM uc_staff
+  WHERE id IN (${placeholders})`,
       advisorIds,
     );
 
@@ -284,17 +284,14 @@ export const getMonthlyStatusWiseReport = async (
 
     const cityPlaceholders = cityIds.map(() => "?").join(",");
     const [rows] = await hrmsPool.execute(
-      `SELECT 
-          u.id,
-          CONCAT_WS(' ', u.alias_name) AS adviser_name
+      `SELECT u.id, CONCAT_WS(' ', u.alias_name) AS adviser_name, u.is_active
        FROM uc_staff u
        INNER JOIN roles r ON u.role_id = r.id
        INNER JOIN access_control ac ON ac.employee_id = u.id
        INNER JOIN access_control_cities acc ON acc.access_control_id = ac.id
        WHERE r.role_name = 'Travel Advisor'
-         AND acc.city_id IN (${cityPlaceholders})
-         AND u.is_active = 1`,
-      cityIds,
+    AND acc.city_id IN (${cityPlaceholders})
+    ${includeInactive ? "" : "AND u.is_active = 1"}`
     );
     advisors = rows;
   }
@@ -339,6 +336,7 @@ export const getMonthlyStatusWiseReport = async (
     map[a.id] = {
       adviser_id: a.id,
       adviser_name: a.adviser_name,
+      is_active: Number(a.is_active) === 1,
       new: 0,
       kyc: 0,
       rfq: 0,
