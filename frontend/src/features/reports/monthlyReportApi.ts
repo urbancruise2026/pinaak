@@ -80,6 +80,7 @@ export interface StatusWiseReportParams {
   regionId?: string;
   zoneId?: string;
   cityId?: string;
+  includeInactive?: boolean;
 }
 
 export interface StatusWiseReportItem {
@@ -342,6 +343,7 @@ export const getStatusWiseReportApi = async (
         ...(params.regionId && { regionId: params.regionId }),
         ...(params.zoneId && { zoneId: params.zoneId }),
         ...(params.cityId && { cityId: params.cityId }),
+        ...(params.includeInactive && { includeInactive: true }),
       },
       timeout: 15000,
     });

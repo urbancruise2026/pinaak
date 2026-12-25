@@ -84,12 +84,12 @@ export const getMonthlyStatusWiseReportController = asyncHandler(
       await findZoneCityRegion(req);
 
     const result = await getMonthlyStatusWiseReport(
-      cityIds,
-      fyMonth.month,
-      fyMonth.calendarYear,
-      scopeAdvisorId,
-    );
-
+  cityIds,
+  fyMonth.month,
+  fyMonth.calendarYear,
+  scopeAdvisorId,
+  req.query.includeInactive === "true",
+);
     return res
       .status(200)
       .json(

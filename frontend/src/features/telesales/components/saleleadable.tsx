@@ -116,21 +116,25 @@ function ActionsMenu({ items }: { items: ActionItem[] }) {
   const MENU_WIDTH = 190;
   const visibleItems = items.filter((i) => !i.hidden);
 
-  const toggle = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (open) return setOpen(false);
+const toggle = (e: React.MouseEvent) => {
+  e.stopPropagation();
+  if (open) return setOpen(false);
 
-    const rect = btnRef.current?.getBoundingClientRect();
-    if (rect) {
-      const estimatedHeight = visibleItems.length * 36 + 8;
-      const openUp = rect.bottom + estimatedHeight > window.innerHeight;
-      setPos({
-        top: openUp ? rect.top - estimatedHeight : rect.bottom + 4,
-        left: Math.max(8, rect.right - MENU_WIDTH), // right-align to button
-      });
-    }
-    setOpen(true);
-  };
+  const rect = btnRef.current?.getBoundingClientRect();
+  if (rect) {
+    const estimatedHeight = visibleItems.length * 36 + 8;
+    const openUp = rect.bottom + estimatedHeight > window.innerHeight;
+
+    // open toward the right, but never overflow the screen edge
+    const left = Math.min(rect.left, window.innerWidth - MENU_WIDTH - 8);
+
+    setPos({
+      top: openUp ? rect.top - estimatedHeight : rect.bottom + 4,
+      left: Math.max(8, left),
+    });
+  }
+  setOpen(true);
+};
 
   // close on outside click / scroll / resize / Escape
   useEffect(() => {
@@ -163,7 +167,7 @@ function ActionsMenu({ items }: { items: ActionItem[] }) {
   ref={btnRef}
   type="button"
   onClick={toggle}
-  className="flex items-center justify-center w-9 h-9 rounded-lg text-white shadow-sm transition-colors bg-[#3F6212] hover:bg-[#365314]"
+  className="flex items-center justify-center w-8 h-7 rounded-md text-white shadow-sm transition-colors bg-[#3F6212] hover:bg-[#365314]"
   style={open ? { backgroundColor: "#365314" } : undefined}
   title="Actions"
   aria-haspopup="menu"
@@ -437,7 +441,7 @@ export default function LeadsTable() {
 
   const actionsColumn: LeadColumn = {
   key: "actions",
-  label: "Actions",
+  label: "Click on 3 dot",
   render: (lead: LeadRecord) => (
     <div className="flex justify-center">
       <ActionsMenu
@@ -764,15 +768,15 @@ export default function LeadsTable() {
         </div>
 
         {/* ── Filters ── */}
-        <div className="sticky md:top-28 z-30 bg-white shadow-sm rounded-2xl">
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
+        <div className="sticky md:top-18 z-30 bg-white shadow-sm rounded-2xl">
+          <div className="grid gap-1 sm:grid-cols-2 lg:grid-cols-6">
             {/* Search */}
             <div className="flex flex-col gap-1">
               <input
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 placeholder="Search (name, phone, city…)"
-                className="w-full px-3 py-2 text-sm font-semibold border rounded-lg shadow-sm border-slate-300 text-slate-700 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200"
+                className="w-full px-2 py-2 text-sm font-semibold border rounded-lg shadow-sm border-slate-300 text-slate-700 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200"
               />
             </div>
 
@@ -878,7 +882,7 @@ export default function LeadsTable() {
             </div>
 
             {/* Row 2 — Month buttons + all secondary filters */}
-            <div className="flex flex-col md:flex-row items-start md:items-center gap-3 lg:col-span-6 mt-1 flex-wrap">
+            <div className="flex flex-col md:flex-row items-start md:items-center gap-1 lg:col-span-6 mt-1 flex-wrap">
               {/* Month buttons */}
               <div className="flex gap-2 overflow-x-auto pb-1 flex-shrink-0">
                 {MONTH_OPTIONS.map((month) => {
@@ -1024,36 +1028,50 @@ export default function LeadsTable() {
                 {/* Banner / group header row */}
                 <tr>
                   {bannerGroups.map((group) => {
-                    const bgClass = group.label
-                      ? (BANNER_GROUP_BG_CLASS[group.label] ?? "bg-slate-900")
-                      : "bg-white";
+  const bgClass = group.label
+    ? (BANNER_GROUP_BG_CLASS[group.label] ?? "bg-slate-900")
+    : "bg-white";
 
-                    const isFrozenBanner =
-                      freezeIndex >= 0 && group.startIndex <= freezeIndex;
+  const isFrozenBanner =
+    freezeIndex >= 0 && group.startIndex <= freezeIndex;
 
-                    return (
-                      <th
-                        key={group.id}
-                        colSpan={group.colSpan}
-                        className={`p-1 ${group.label ? "border border-white" : ""} ${bgClass}`}
-                        style={
-                          isFrozenBanner
-                            ? {
-                                position: "sticky",
-                                left: calcStickyLeft(group.startIndex),
-                                zIndex: 40,
-                              }
-                            : {}
-                        }
-                      >
-                        {group.label && (
-                          <div className="px-2 py-1 text-[18px] font-black uppercase tracking-[0.35em] text-white">
-                            {group.label}
-                          </div>
-                        )}
-                      </th>
-                    );
-                  })}
+  const isActionsBanner = group.label === "ACTION";
+
+  return (
+    <th
+      key={group.id}
+      colSpan={group.colSpan}
+      className={`${isActionsBanner ? "p-0" : "p-1"} ${group.label ? "border border-white" : ""} ${bgClass}`}
+      style={{
+        ...(isActionsBanner
+          ? { width: 80, minWidth: 80, maxWidth: 80, overflow: "hidden" }
+          : {}),
+        ...(isFrozenBanner
+          ? {
+              position: "sticky",
+              left: calcStickyLeft(group.startIndex),
+              zIndex: 40,
+            }
+          : {}),
+      }}
+    >
+      {group.label &&
+        (isActionsBanner ? (
+          // width:0 + minWidth:100% => this text can't widen the column
+          <div
+            className="py-1 text-[16px] font-black text-center text-white uppercase whitespace-nowrap overflow-hidden"
+            style={{ width: 0, minWidth: "100%" }}
+          >
+            ACTION
+          </div>
+        ) : (
+          <div className="px-2 py-1 text-[18px] font-black uppercase tracking-[0.35em] text-white min-w-max">
+            {group.label}
+          </div>
+        ))}
+    </th>
+  );
+})}
                 </tr>
 
                 {/* Column label row */}
@@ -1066,20 +1084,21 @@ export default function LeadsTable() {
                       : "bg-slate-900";
 
                     return (
-                      <th
-                        key={column.key}
-                        scope="col"
-                        className={`border border-white ${bgClass} px-1 text-left text-[11px] font-bold uppercase tracking-wide text-white sm:text-xs`}
-                        style={
-                          isFrozen
-                            ? {
-                                position: "sticky",
-                                left: calcStickyLeft(i),
-                                zIndex: 30,
-                              }
-                            : {}
-                        }
-                      >
+<th
+  key={column.key}
+  scope="col"
+  className={`border border-white ${bgClass} text-left font-bold uppercase text-white ${
+    column.key === "actions"
+      ? "px-0 text-[9px] tracking-normal"
+      : "px-1 text-[11px] tracking-wide sm:text-xs"
+  }`}
+  style={{
+    ...(column.key === "actions" ? { width: 1 } : {}),
+    ...(isFrozen
+      ? { position: "sticky", left: calcStickyLeft(i), zIndex: 30 }
+      : {}),
+  }}
+>
                         <div className="relative flex items-center justify-between w-full">
                           <span className="text-center w-full">
                             {column.label}
@@ -1139,28 +1158,27 @@ export default function LeadsTable() {
                             : undefined;
 
                           return (
-                            <td
-                              key={column.key}
-                              className={`border border-white text-slate-800 p-[3px_6px]
-                                ${
-                                  column.key === "itinerary"
-                                    ? "whitespace-normal break-words max-w-[300px]"
-                                    : "whitespace-nowrap"
-                                }
-                                ${isAddress ? "text-[12px] !font-normal" : "text-sm font-extrabold"}
-                                ${isFrozen ? "" : column.headerBgClass}
-                              `}
-                              style={{
-                                ...(isFrozen
-                                  ? {
-                                      position: "sticky",
-                                      left: calcStickyLeft(i),
-                                      zIndex: 10,
-                                      backgroundColor: frozenBgColor,
-                                    }
-                                  : {}),
-                              }}
-                            >
+                           <td
+  key={column.key}
+  className={`border border-white text-slate-800 ${column.key === "actions" ? "p-[3px_2px]" : "p-[3px_6px]"}
+    ${column.key === "itinerary" ? "whitespace-normal break-words max-w-[300px]" : "whitespace-nowrap"}
+    ${isAddress ? "text-[12px] !font-normal" : "text-sm font-extrabold"}
+    ${isFrozen ? "" : column.headerBgClass}
+  `}
+  style={{
+    ...(column.key === "actions"
+      ? { width: 52, minWidth: 52, maxWidth: 52 }
+      : {}),
+    ...(isFrozen
+      ? {
+          position: "sticky",
+          left: calcStickyLeft(i),
+          zIndex: 10,
+          backgroundColor: frozenBgColor,
+        }
+      : {}),
+  }}
+>
                               {column.render(lead, rowIndex)}
                             </td>
                           );

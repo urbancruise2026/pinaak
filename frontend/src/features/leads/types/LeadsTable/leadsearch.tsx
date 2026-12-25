@@ -3,13 +3,10 @@
 import { createPortal } from "react-dom";
 import { useEffect, useRef, useCallback } from "react";
 import type { ReactNode } from "react";
+import { Search, ChevronDown, RotateCcw, CalendarDays, X } from "lucide-react";
 import type { LeadColumn } from "./leadTableColumns";
-import { MONTH_OPTIONS } from "./leadstabledata";
 import { useAppDispatch } from "@/hooks/useRedux";
-import { useSelector } from "react-redux";
-import { RootState } from "@/store/store";
 import { fetchLeads } from "@/features/leads/leadSlice";
-import { ZEN_SERIF, ZenMonthPill } from "./ZenBadges";
 import { getCurrentFinancialYear } from "@/lib/financialYear";
 
 export interface SearchFiltersProps {
@@ -38,8 +35,7 @@ export interface SearchFiltersProps {
   freezeKey: string | null;
   onFreezeChange: (key: string | null) => void;
   columns: LeadColumn[];
-  selectedMonth: string | null;
-  onMonthChange: (month: string | null) => void;
+  selectedMonth: string | null; // month is now selected from the header tiles
   startMonth: string;
   onStartMonthChange: (value: string) => void;
   endMonth: string;
@@ -48,7 +44,6 @@ export interface SearchFiltersProps {
   onStartTypeChange: (type: string) => void;
   endType: string;
   onEndTypeChange: (type: string) => void;
-  // ─── Live / Expiry ────────────────────────────────────────────────────────
   liveorexpiryFilter: string;
   onLiveorexpiryChange: (value: string) => void;
   ageFilter: string;
@@ -56,49 +51,81 @@ export interface SearchFiltersProps {
   onReset: () => void;
 }
 
-/* ─── Zen styling helpers (presentation only) ─────────────────────────────── */
+/* ─── Styling helpers ─────────────────────────────────────────────────────── */
 
 const FOCUS =
-  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5f7a50] focus-visible:ring-offset-2 focus-visible:ring-offset-[#f1ead7]";
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 focus-visible:ring-offset-1";
 
-const PILL_BASE = `h-9 rounded-full border px-4 text-sm text-[#2f2a22] ${FOCUS}`;
-const PILL_IDLE = "border-[#cfc6ad] bg-[#e7dfc9]";
-const PILL_SAGE = "border-[#a5b997] bg-[#d3dfc8]";
-const PILL_CLAY = "border-[#cf9370] bg-[#efd0bb]";
+const CONTROL =
+  "h-10 rounded-xl border text-sm font-medium transition-colors";
+const IDLE =
+  "border-slate-200 bg-slate-50 text-slate-700 hover:border-slate-300 hover:bg-white";
+const ACTIVE = "border-indigo-300 bg-indigo-50 text-indigo-700";
 
-function PillSelect({
+function SelectControl({
   value,
   onChange,
   active,
-  tint = "sage",
   label,
   children,
 }: {
   value: string;
   onChange: (value: string) => void;
   active: boolean;
-  tint?: "sage" | "clay";
   label: string;
   children: ReactNode;
 }) {
-  const tone = active ? (tint === "clay" ? PILL_CLAY : PILL_SAGE) : PILL_IDLE;
   return (
     <div className="relative">
       <select
         value={value}
         onChange={(e) => onChange(e.target.value)}
         aria-label={label}
-        className={`${PILL_BASE} ${tone} cursor-pointer appearance-none pr-8`}
+        className={`${CONTROL} ${active ? ACTIVE : IDLE} ${FOCUS} cursor-pointer appearance-none pl-3 pr-9`}
       >
         {children}
       </select>
-      <span
+      <ChevronDown
+        size={16}
         aria-hidden="true"
-        className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[10px] text-[#6b6556]"
-      >
-        ▾
-      </span>
+        className={`pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 ${
+          active ? "text-indigo-500" : "text-slate-400"
+        }`}
+      />
     </div>
+  );
+}
+
+function DropdownButton({
+  btnRef,
+  open,
+  active,
+  onClick,
+  children,
+}: {
+  btnRef: React.RefObject<HTMLButtonElement>;
+  open: boolean;
+  active: boolean;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      ref={btnRef}
+      onClick={onClick}
+      aria-expanded={open}
+      className={`${CONTROL} ${active ? ACTIVE : IDLE} ${FOCUS} flex items-center gap-2 px-3`}
+    >
+      {children}
+      <ChevronDown
+        size={16}
+        aria-hidden="true"
+        className={`transition-transform ${open ? "rotate-180" : ""} ${
+          active ? "text-indigo-500" : "text-slate-400"
+        }`}
+      />
+    </button>
   );
 }
 
@@ -120,30 +147,33 @@ function CheckPanel({
   return (
     <div
       ref={panelRef}
-      className="absolute z-[9999] max-h-60 overflow-y-auto rounded-2xl border border-[#cfc6ad] bg-[#fbf7ea] py-1 shadow-lg"
-      style={{ ...style, fontFamily: ZEN_SERIF }}
+      className="absolute z-[9999] max-h-64 min-w-[160px] overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-xl"
+      style={style}
     >
-      <div className="px-3 py-2 hover:bg-[#efe7d2]">
+      <div className="sticky top-0 flex items-center justify-between border-b border-slate-100 bg-white px-3 py-2">
+        <span className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+          {selected.length} selected
+        </span>
         <button
           type="button"
           onClick={onClear}
-          className="text-sm font-semibold text-[#8f3b2c] hover:underline"
+          className="text-xs font-semibold text-rose-600 hover:underline"
         >
-          Clear All
+          Clear all
         </button>
       </div>
       {Array.from({ length: 100 }, (_, i) => i + 1).map((num) => (
         <label
           key={num}
-          className="flex cursor-pointer items-center gap-2 px-3 py-2 hover:bg-[#efe7d2]"
+          className="flex cursor-pointer items-center gap-2.5 px-3 py-2 hover:bg-indigo-50"
         >
           <input
             type="checkbox"
-            className="accent-[#5f7a50]"
+            className="h-4 w-4 accent-indigo-600"
             checked={selected.includes(num)}
             onChange={() => onToggle(num)}
           />
-          <span className="text-sm text-[#2f2a22]">
+          <span className="text-sm text-slate-700">
             {num} {suffix}
           </span>
         </label>
@@ -151,6 +181,8 @@ function CheckPanel({
     </div>
   );
 }
+
+/* ─── Component ───────────────────────────────────────────────────────────── */
 
 export function LeadSearchFilters({
   searchTerm,
@@ -177,7 +209,6 @@ export function LeadSearchFilters({
   onFreezeChange,
   columns,
   selectedMonth,
-  onMonthChange,
   startMonth,
   onStartMonthChange,
   endMonth,
@@ -193,8 +224,6 @@ export function LeadSearchFilters({
   onReset,
 }: SearchFiltersProps) {
   const dispatch = useAppDispatch();
-  const { leads } = useSelector((state: RootState) => state.lead);
-  void leads;
 
   // ─── Search debounce ───────────────────────────────────────────────────────
   const searchDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -224,66 +253,31 @@ export function LeadSearchFilters({
     };
   }, []);
 
-  // ─── Month change ──────────────────────────────────────────────────────────
-  const handleMonthChange = useCallback(
-    (month: string | null) => {
-      onMonthChange(month);
-      if (month) {
-        dispatch(
-          fetchLeads({
-            page: 1,
-            month: Number(month),
-            year: getCurrentFinancialYear(),
-            search: searchTerm || undefined,
-          }),
-        );
-      } else {
-        dispatch(fetchLeads({ page: 1, search: searchTerm || undefined }));
-      }
-    },
-    [dispatch, onMonthChange, searchTerm],
-  );
-
   // ─── Checkbox helpers ──────────────────────────────────────────────────────
-  const handlePaxCheckbox = (num: number) => {
+  const handlePaxCheckbox = (num: number) =>
     onPaxChange(
       selectedPax.includes(num)
         ? selectedPax.filter((v) => v !== num)
         : [...selectedPax, num],
     );
-  };
 
-  const handleDaysCheckbox = (num: number) => {
+  const handleDaysCheckbox = (num: number) =>
     onDaysChange(
       selectedDays.includes(num)
         ? selectedDays.filter((v) => v !== num)
         : [...selectedDays, num],
     );
-  };
 
-  const handleClearPax = () => onPaxChange([]);
-  const handleClearDays = () => onDaysChange([]);
-
-  const handleDateFocus = (
-    e: React.FocusEvent<HTMLInputElement>,
+  // ─── Date helpers ──────────────────────────────────────────────────────────
+  const openPicker = (
+    e: React.SyntheticEvent<HTMLInputElement>,
     setType: (type: string) => void,
   ) => {
+    const input = e.currentTarget;
     setType("date");
     setTimeout(() => {
       try {
-        e.currentTarget.showPicker();
-      } catch {}
-    }, 0);
-  };
-
-  const handleDateClick = (
-    e: React.MouseEvent<HTMLInputElement>,
-    setType: (type: string) => void,
-  ) => {
-    setType("date");
-    setTimeout(() => {
-      try {
-        e.currentTarget.showPicker();
+        input.showPicker();
       } catch {}
     }, 0);
   };
@@ -311,46 +305,46 @@ export function LeadSearchFilters({
     onReset();
   };
 
-  return (
-    <div
-      className="rounded-2xl bg-[#f1ead7] px-3 py-3 sm:px-4"
-      style={{ fontFamily: ZEN_SERIF }}
-    >
-      {/* ─── Row 1: search, dropdown filters, dates, reset ────────────────── */}
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="mr-1 text-sm text-[#2f2a22]">Filters</span>
+  const dateActive = startMonth !== "" || endMonth !== "";
 
+  return (
+    <div className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:p-4">
+      <div className="flex flex-wrap items-center gap-2.5">
         {/* Search */}
-        <div className="relative w-full sm:w-56">
-          <svg
+        <div className="relative w-full sm:w-64">
+          <Search
+            size={16}
             aria-hidden="true"
-            viewBox="0 0 20 20"
-            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6b6556]"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.8"
-            strokeLinecap="round"
-          >
-            <circle cx="9" cy="9" r="5.5" />
-            <path d="m13.5 13.5 3.5 3.5" />
-          </svg>
+            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+          />
           <input
             value={searchTerm}
             onChange={(e) => handleSearchChange(e.target.value)}
-            placeholder="Search"
+            placeholder="Search name, phone, city…"
             aria-label="Search leads"
-            className={`${PILL_BASE} ${
-              searchTerm ? PILL_SAGE : PILL_IDLE
-            } w-full pl-9 placeholder:text-[#6b6556]`}
+            className={`${CONTROL} ${
+              searchTerm ? ACTIVE : IDLE
+            } ${FOCUS} w-full pl-9 pr-9 placeholder:font-normal placeholder:text-slate-400`}
           />
+          {searchTerm && (
+            <button
+              type="button"
+              onClick={() => handleSearchChange("")}
+              aria-label="Clear search"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full p-0.5 text-slate-400 hover:bg-slate-200 hover:text-slate-700"
+            >
+              <X size={14} />
+            </button>
+          )}
         </div>
 
+        <span aria-hidden="true" className="hidden h-6 w-px bg-slate-200 sm:block" />
+
         {/* Status */}
-        <PillSelect
+        <SelectControl
           value={statusFilter}
           onChange={onStatusChange}
           active={statusFilter !== "All"}
-          tint="clay"
           label="Filter by status"
         >
           <option value="All">All Statuses</option>
@@ -359,23 +353,23 @@ export function LeadSearchFilters({
               {option}
             </option>
           ))}
-        </PillSelect>
+        </SelectControl>
 
         {/* Age */}
-        <PillSelect
+        <SelectControl
           value={ageFilter}
           onChange={onAgeFilterChange}
           active={ageFilter !== ""}
           label="Filter by lead age"
         >
-          <option value="">All Age</option>
+          <option value="">All Ages</option>
           <option value="0-5">0-5 Days</option>
           <option value="6-10">6-10 Days</option>
           <option value="11+">11+ Days</option>
-        </PillSelect>
+        </SelectControl>
 
         {/* Live / Expiry */}
-        <PillSelect
+        <SelectControl
           value={liveorexpiryFilter}
           onChange={onLiveorexpiryChange}
           active={liveorexpiryFilter !== "All"}
@@ -384,10 +378,64 @@ export function LeadSearchFilters({
           <option value="All">Live & Expiry</option>
           <option value="LIVE">🟢 Live</option>
           <option value="EXPIRY">🔴 Expiry</option>
-        </PillSelect>
+        </SelectControl>
+
+        {/* Days */}
+        <div className="relative">
+          <DropdownButton
+            btnRef={daysBtnRef as React.RefObject<HTMLButtonElement>}
+            open={daysOpen}
+            active={selectedDays.length > 0}
+            onClick={onDaysToggle}
+          >
+            {selectedDays.length > 0
+              ? `${selectedDays.length} Days`
+              : "Select Days"}
+          </DropdownButton>
+          {daysOpen &&
+            typeof document !== "undefined" &&
+            createPortal(
+              <CheckPanel
+                panelRef={daysDropdownRef as React.RefObject<HTMLDivElement>}
+                style={daysDropdownStyle}
+                selected={selectedDays}
+                suffix="Days"
+                onToggle={handleDaysCheckbox}
+                onClear={() => onDaysChange([])}
+              />,
+              document.body,
+            )}
+        </div>
+
+        {/* Pax */}
+        <div className="relative">
+          <DropdownButton
+            btnRef={paxBtnRef as React.RefObject<HTMLButtonElement>}
+            open={paxOpen}
+            active={selectedPax.length > 0}
+            onClick={onPaxToggle}
+          >
+            {selectedPax.length > 0
+              ? `${selectedPax.length} Pax`
+              : "Select Pax"}
+          </DropdownButton>
+          {paxOpen &&
+            typeof document !== "undefined" &&
+            createPortal(
+              <CheckPanel
+                panelRef={paxDropdownRef as React.RefObject<HTMLDivElement>}
+                style={paxDropdownStyle}
+                selected={selectedPax}
+                suffix="Pax"
+                onToggle={handlePaxCheckbox}
+                onClear={() => onPaxChange([])}
+              />,
+              document.body,
+            )}
+        </div>
 
         {/* Freeze columns */}
-        <PillSelect
+        <SelectControl
           value={freezeKey ?? "none"}
           onChange={(v) => onFreezeChange(v === "none" ? null : v)}
           active={freezeKey !== null}
@@ -399,102 +447,44 @@ export function LeadSearchFilters({
               {column.label}
             </option>
           ))}
-        </PillSelect>
+        </SelectControl>
 
-        {/* Days dropdown */}
-        <div className="relative">
-          <button
-            type="button"
-            ref={daysBtnRef as React.RefObject<HTMLButtonElement>}
-            onClick={onDaysToggle}
-            aria-expanded={daysOpen}
-            className={`${PILL_BASE} ${
-              selectedDays.length > 0 ? PILL_SAGE : PILL_IDLE
-            } flex items-center gap-2`}
-          >
-            {selectedDays.length > 0
-              ? `${selectedDays.length} Days Selected`
-              : "Select Days"}
-            <span aria-hidden="true" className="text-[10px] text-[#6b6556]">
-              ▾
-            </span>
-          </button>
-          {daysOpen &&
-            typeof document !== "undefined" &&
-            createPortal(
-              <CheckPanel
-                panelRef={daysDropdownRef as React.RefObject<HTMLDivElement>}
-                style={daysDropdownStyle}
-                selected={selectedDays}
-                suffix="Days"
-                onToggle={handleDaysCheckbox}
-                onClear={handleClearDays}
-              />,
-              document.body,
-            )}
-        </div>
+        <span aria-hidden="true" className="hidden h-6 w-px bg-slate-200 sm:block" />
 
-        {/* Pax dropdown */}
-        <div className="relative">
-          <button
-            type="button"
-            ref={paxBtnRef as React.RefObject<HTMLButtonElement>}
-            onClick={onPaxToggle}
-            aria-expanded={paxOpen}
-            className={`${PILL_BASE} ${
-              selectedPax.length > 0 ? PILL_SAGE : PILL_IDLE
-            } flex items-center gap-2`}
-          >
-            {selectedPax.length > 0
-              ? `${selectedPax.length} Pax Selected`
-              : "Select Pax"}
-            <span aria-hidden="true" className="text-[10px] text-[#6b6556]">
-              ▾
-            </span>
-          </button>
-          {paxOpen &&
-            typeof document !== "undefined" &&
-            createPortal(
-              <CheckPanel
-                panelRef={paxDropdownRef as React.RefObject<HTMLDivElement>}
-                style={paxDropdownStyle}
-                selected={selectedPax}
-                suffix="Pax"
-                onToggle={handlePaxCheckbox}
-                onClear={handleClearPax}
-              />,
-              document.body,
-            )}
-        </div>
-
-        {/* Date range (same row as the other filters) */}
-        <div className="flex w-full items-center gap-2 sm:w-auto">
+        {/* Date range: one joined control */}
+        <div
+          className={`${CONTROL} ${
+            dateActive ? ACTIVE : IDLE
+          } flex w-full items-center gap-1 px-3 focus-within:ring-2 focus-within:ring-indigo-400 sm:w-auto`}
+        >
+          <CalendarDays
+            size={16}
+            aria-hidden="true"
+            className={dateActive ? "text-indigo-500" : "text-slate-400"}
+          />
           <input
             type={startType}
             value={startMonth}
             onChange={(e) => onStartMonthChange(e.target.value)}
-            placeholder="Start Date"
+            placeholder="Start date"
             aria-label="Start date"
-            onFocus={(e) => handleDateFocus(e, onStartTypeChange)}
-            onClick={(e) => handleDateClick(e, onStartTypeChange)}
+            onFocus={(e) => openPicker(e, onStartTypeChange)}
+            onClick={(e) => openPicker(e, onStartTypeChange)}
             onBlur={() => handleDateBlur(startMonth, onStartTypeChange)}
-            className={`${PILL_BASE} ${
-              startMonth ? PILL_SAGE : PILL_IDLE
-            } min-w-0 flex-1 placeholder:text-[#6b6556] sm:w-40 sm:flex-none`}
+            className="h-full w-28 min-w-0 flex-1 bg-transparent px-1 text-sm font-medium outline-none placeholder:font-normal placeholder:text-slate-400 sm:flex-none"
           />
+          <span aria-hidden="true" className="text-slate-300">→</span>
           <input
             type={endType}
             value={endMonth}
             min={startMonth}
             onChange={(e) => onEndMonthChange(e.target.value)}
-            placeholder="End Date"
+            placeholder="End date"
             aria-label="End date"
-            onFocus={(e) => handleDateFocus(e, onEndTypeChange)}
-            onClick={(e) => handleDateClick(e, onEndTypeChange)}
+            onFocus={(e) => openPicker(e, onEndTypeChange)}
+            onClick={(e) => openPicker(e, onEndTypeChange)}
             onBlur={() => handleDateBlur(endMonth, onEndTypeChange)}
-            className={`${PILL_BASE} ${
-              endMonth ? PILL_SAGE : PILL_IDLE
-            } min-w-0 flex-1 placeholder:text-[#6b6556] sm:w-40 sm:flex-none`}
+            className="h-full w-28 min-w-0 flex-1 bg-transparent px-1 text-sm font-medium outline-none placeholder:font-normal placeholder:text-slate-400 sm:flex-none"
           />
         </div>
 
@@ -503,46 +493,15 @@ export function LeadSearchFilters({
           type="button"
           onClick={handleReset}
           disabled={!hasActiveFilters}
-          className={`${PILL_BASE} flex items-center gap-2 sm:ml-auto ${
+          className={`${CONTROL} ${FOCUS} flex items-center gap-2 px-4 sm:ml-auto ${
             hasActiveFilters
-              ? "border-[#cf9370] bg-[#efd0bb] hover:bg-[#e8c2a8]"
-              : "cursor-not-allowed border-[#cfc6ad] bg-[#e7dfc9] opacity-50"
+              ? "border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100"
+              : "cursor-not-allowed border-slate-200 bg-slate-50 text-slate-400 opacity-60"
           }`}
         >
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 20 20"
-            className="h-4 w-4"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.8"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <path d="M3.5 10a6.5 6.5 0 1 1 1.9 4.6" />
-            <path d="M3.5 15.5v-4h4" />
-          </svg>
+          <RotateCcw size={16} aria-hidden="true" />
           Reset
         </button>
-      </div>
-
-      {/* ─── Row 2: month filter ──────────────────────────────────────────── */}
-      <div className="mt-2 flex gap-2 overflow-x-auto px-1 pb-1 pt-2">
-        {MONTH_OPTIONS.map((month) => {
-          const currentMonth = new Date().getMonth() + 1;
-          const isCurrentMonth = Number(month.value) === currentMonth;
-          const isActive = selectedMonth === month.value;
-
-          return (
-            <ZenMonthPill
-              key={month.value}
-              label={month.label}
-              isCurrentMonth={isCurrentMonth}
-              isSelected={isActive}
-              onClick={() => handleMonthChange(isActive ? null : month.value)}
-            />
-          );
-        })}
       </div>
     </div>
   );

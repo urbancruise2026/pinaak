@@ -22,7 +22,6 @@ import {
   type LeadColumn,
 } from "../types/LeadsTable/leadTableColumns";
 import { LeadSearchFilters } from "../types/LeadsTable/leadsearch";
-
 import {
   TABLE_BANNER_COLUMNS,
   LEAD_STATUS_OPTIONS,
@@ -43,7 +42,7 @@ import {
   listenToPresalesLeads,
   removeLeadListeners,
 } from "@/lib/socket/leadsocket";
-import { getFinancialYearOfDate } from "@/lib/financialYear";
+import { getFinancialYearOfDate,getCurrentFinancialYear  } from "@/lib/financialYear";
 
 const monthLabel = (m: { value: unknown; label?: unknown }) =>
   String(m.label ?? m.value);
@@ -634,7 +633,31 @@ const statusPercentages: LeadStatusPercentages = useMemo(
       </div>
     );
   }
+const ACTION_W = 56; // change this one number to make it wider or narrower
+const handleMonthSelect = (month: string | null) => {
+  setSelectedMonth(month);
+  if (month) {
+    dispatch(
+      fetchLeads({
+        page: 1,
+        month: Number(month),
+        year: getCurrentFinancialYear(),
+        search: searchTerm || undefined,
+      }),
+    );
+  } else {
+    dispatch(fetchLeads({ page: 1, search: searchTerm || undefined }));
+  }
+};
 
+const isActionCol = (col: { key: string; groupLabel?: string }) =>
+  col.groupLabel === "ACTION" || col.key === "actions";
+
+const actionWidthStyle: React.CSSProperties = {
+  width: ACTION_W,
+  minWidth: ACTION_W,
+  maxWidth: ACTION_W,
+};
   return (
     <>
       <div className="w-full">
@@ -642,17 +665,32 @@ const statusPercentages: LeadStatusPercentages = useMemo(
           badges={statusBadges.map((b) => (
             <ZenStatusBadge key={b.tone} {...b} />
           ))}
-          months={MONTH_OPTIONS.map((month) => (
-            <ZenMonthStat
-              key={month.value}
-              label={monthLabel(month)}
-              count={calculateMonthPickupCounts(filteredLeads, month.value)}
-              isCurrentMonth={Number(month.value) === new Date().getMonth() + 1}
-            />
-          ))}
+          months={MONTH_OPTIONS.map((month) => {
+  const isActive = selectedMonth === month.value;
+  return (
+    <button
+      key={month.value}
+      type="button"
+      aria-pressed={isActive}
+      title={isActive ? "Click to clear month filter" : `Filter ${monthLabel(month)}`}
+      onClick={() => handleMonthSelect(isActive ? null : month.value)}
+      className={`block w-full rounded-2xl text-left transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+        isActive
+          ? "scale-[1.04] ring-2 ring-indigo-600 ring-offset-2 shadow-md"
+          : "hover:-translate-y-0.5 hover:shadow-md"
+      }`}
+    >
+      <ZenMonthStat
+        label={monthLabel(month)}
+        count={calculateMonthPickupCounts(filteredLeads, month.value)}
+        isCurrentMonth={Number(month.value) === new Date().getMonth() + 1}
+      />
+    </button>
+  );
+})}
         />
 
-        <div className="sticky md:top-28 z-30 bg-[#f1ead7] shadow-sm rounded-2xl">
+        <div className="sticky md:top-28 z-30 bg-white rounded-2xl">
           <LeadSearchFilters
             searchTerm={searchTerm}
             onSearchChange={setSearchTerm}
@@ -684,7 +722,6 @@ const statusPercentages: LeadStatusPercentages = useMemo(
             onFreezeChange={setFreezeKey}
             columns={columns}
             selectedMonth={selectedMonth}
-            onMonthChange={setSelectedMonth}
             startMonth={startMonth}
             onStartMonthChange={setStartMonth}
             endMonth={endMonth}
@@ -716,7 +753,7 @@ const statusPercentages: LeadStatusPercentages = useMemo(
                 style={{ position: "sticky", top: 0, zIndex: 20 }}
               >
                 <tr>
-                  {bannerGroups.map((group) => {
+     {bannerGroups.map((group) => {
                     const bgClass = group.label
                       ? (BANNER_GROUP_BG_CLASS[group.label] ?? "bg-slate-900")
                       : "bg-white";
@@ -811,44 +848,47 @@ const statusPercentages: LeadStatusPercentages = useMemo(
                     return (
                       <tr key={lead.id}>
                         {bannerColumnsMeta.map((column, i) => {
-                          const isFrozen = freezeIndex >= 0 && i <= freezeIndex;
-                          const isAddress =
-                            column.key === "pickupAddress" ||
-                            column.key === "dropAddress" ||
-                            column.key === "itinerary";
+  const isFrozen = freezeIndex >= 0 && i <= freezeIndex;
+  const isAddress =
+    column.key === "pickupAddress" ||
+    column.key === "dropAddress" ||
+    column.key === "itinerary";
 
-                          const frozenBgColor = isFrozen
-                            ? (BG_CLASS_TO_HEX[column.headerBgClass] ??
-                              rowBaseHex)
-                            : undefined;
+  // NEW: detect the action column
+  const isAction = column.groupLabel === "ACTION" || column.key === "actions";
 
-                          return (
-                            <td
-                              key={column.key}
-                              className={`border border-white text-slate-800 p-[3px_6px]
-                                ${
-                                  column.key === "itinerary"
-                                    ? "whitespace-normal break-words max-w-[300px]"
-                                    : "whitespace-nowrap"
-                                }
-                                ${isAddress ? "text-[12px] !font-normal" : "text-sm font-extrabold"}
-                                ${isFrozen ? "" : column.headerBgClass}
-                              `}
-                              style={{
-                                ...(isFrozen
-                                  ? {
-                                      position: "sticky",
-                                      left: calcStickyLeft(i),
-                                      zIndex: 10,
-                                      backgroundColor: frozenBgColor,
-                                    }
-                                  : {}),
-                              }}
-                            >
-                              {column.render(lead, rowIndex)}
-                            </td>
-                          );
-                        })}
+  const frozenBgColor = isFrozen
+    ? (BG_CLASS_TO_HEX[column.headerBgClass] ?? rowBaseHex)
+    : undefined;
+
+  return (
+    <td
+      key={column.key}
+      className={`border border-white text-slate-800 ${isAction ? "p-[3px_2px] text-center" : "p-[3px_6px]"}
+        ${
+          column.key === "itinerary"
+            ? "whitespace-normal break-words max-w-[300px]"
+            : "whitespace-nowrap"
+        }
+        ${isAddress ? "text-[12px] !font-normal" : "text-sm font-extrabold"}
+        ${isFrozen ? "" : column.headerBgClass}
+      `}
+      style={{
+        ...(isAction ? { width: 60, minWidth: 60, maxWidth: 60 } : {}),
+        ...(isFrozen
+          ? {
+              position: "sticky",
+              left: calcStickyLeft(i),
+              zIndex: 10,
+              backgroundColor: frozenBgColor,
+            }
+          : {}),
+      }}
+    >
+      {column.render(lead, rowIndex)}
+    </td>
+  );
+})}
                       </tr>
                     );
                   })
