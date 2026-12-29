@@ -7,6 +7,9 @@ on:
     branches: [main]
   workflow_dispatch: # lets you run it by hand from the Actions tab
 
+permissions:
+  contents: read
+
 # Never run two deploys at the same time
 concurrency:
   group: deploy-pinaak
@@ -16,10 +19,15 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # Waits for owner approval; production secrets are only given to this job
+    environment: production
+    if: github.ref == 'refs/heads/main'
 
     steps:
       - name: Get the code
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Set up Node.js (same version as the server)
         uses: actions/setup-node@v4
@@ -33,6 +41,10 @@ jobs:
       - name: Install frontend packages
         working-directory: frontend
         run: npm ci --no-audit --no-fund
+
+      - name: Test frontend
+        working-directory: frontend
+        run: npm test
 
       - name: Build frontend
         working-directory: frontend
@@ -51,6 +63,10 @@ jobs:
       - name: Check backend code for syntax errors
         working-directory: backend
         run: find src -name "*.js" -print0 | xargs -0 -n1 node --check
+
+      - name: Test backend
+        working-directory: backend
+        run: npm test
 
       # ---------- Pack everything into one file ----------
       - name: Create release package
