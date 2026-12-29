@@ -2,7 +2,6 @@ import { Router } from "express";
 import { verifyJWT } from "../../middlewares/auth.middleware.js";
 import { requireAccess, requireFull, requireManage, requireSuperAdmin } from "./ivr.access.js";
 import * as c from "./ivr.controller.js";
-import { getNightReport } from "./ivr.nightReport.js";
 
 const router = Router();
 
@@ -39,7 +38,7 @@ router.post("/agents/sync-myoperator", requireManage, c.syncMyOperatorUsersCtl);
 router.put("/agents/:id/receive-calls", requireManage, c.testReceiveCalls);
 
 // Which Pinaak login controls which MyOperator agent
-router.get("/live", requireManage, c.getLive);
+router.get("/live", c.getLive); // every IVR user incl. Pre-Sales (router.use already requires IVR access)
 router.get("/access-map", requireManage, c.getAccessMap);
 router.put("/agents/:id/logins", requireManage, c.putAgentLogins);
 router.get("/staff-search", requireManage, c.searchStaff);
@@ -51,6 +50,5 @@ router.get("/debug/codes", requireSuperAdmin, c.debugCodes);
 router.get("/debug/webhook-events", requireSuperAdmin, c.debugWebhookEvents);
 router.post("/debug/learn-agent-phones", requireSuperAdmin, c.debugLearnAgentPhones);
 router.get("/debug/myoperator-users", requireSuperAdmin, c.debugMyOperatorUsers);
-router.get("/night-report", getNightReport);
 
 export default router;

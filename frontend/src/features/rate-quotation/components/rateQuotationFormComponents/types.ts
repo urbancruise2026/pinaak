@@ -35,7 +35,7 @@ export interface LeadData {
   multiplepickup?: string;
   multipledrop?: string;
   alternatephone?: string;
-  itinerary?: string;
+  itinerary?: string | string[];
   remarks?: string;
 
   vehicles?: VehicleData[];

@@ -4,6 +4,7 @@ import React from "react";
 import { ChevronRight, Phone, X } from "lucide-react";
 import { getLiveStatus } from "../ivrApi";
 import type { LiveAgent, LiveCall, LiveStatus } from "../ivr.types";
+import { useIvrAllowed } from "../useIvrAllowed";
 
 // Side panel for admins / SEO TL (everyone the backend lets into GET /ivr/live):
 // who is ringing, on a call, on break or free - refreshed every 5 seconds.
@@ -56,7 +57,7 @@ const AgentRow: React.FC<{ a: LiveAgent }> = ({ a }) => (
 
 const LiveCallsPanel: React.FC = () => {
   const [data, setData] = React.useState<LiveStatus | null>(null);
-  const [allowed, setAllowed] = React.useState(true);
+  const { allowed, deny } = useIvrAllowed();
   const [open, setOpen] = React.useState(false);
   // Global call toasts: every new call (any agent, or not yet assigned to anyone).
   const [toasts, setToasts] = React.useState<LiveCall[]>([]);
@@ -101,7 +102,7 @@ const LiveCallsPanel: React.FC = () => {
       } catch (e) {
         const status = (e as { response?: { status?: number } })?.response?.status;
         if (status === 401 || status === 403 || status === 404) {
-          if (!stop) setAllowed(false); // not an admin: never show, stop polling
+          if (!stop) deny(); // not an admin: never show, stop polling
         }
       }
     };
@@ -111,7 +112,7 @@ const LiveCallsPanel: React.FC = () => {
       stop = true;
       clearInterval(t);
     };
-  }, [allowed]);
+  }, [allowed, deny]);
 
   if (!allowed || !data) return null;
   const busy = data.counts.onCall + data.counts.ringing;
@@ -173,7 +174,7 @@ const LiveCallsPanel: React.FC = () => {
         <button type="button" onClick={() => toggle(false)} aria-label="Hide" className="rounded p-1 text-slate-500 hover:bg-slate-200">
           <ChevronRight className="h-4 w-4" />
         </button>
-        <button type="button" onClick={() => setAllowed(false)} aria-label="Close" className="rounded p-1 text-slate-500 hover:bg-slate-200">
+        <button type="button" onClick={() => deny()} aria-label="Close" className="rounded p-1 text-slate-500 hover:bg-slate-200">
           <X className="h-4 w-4" />
         </button>
       </div>

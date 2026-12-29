@@ -3,6 +3,7 @@
 import React from "react";
 import { PhoneMissed, X } from "lucide-react";
 import { getMissedReminder } from "../ivrApi";
+import { useIvrAllowed } from "../useIvrAllowed";
 
 // For agents the Shift module assigns to "today_missed" (and only inside their window):
 //  - pop-up as soon as a new missed call arrives,
@@ -12,7 +13,7 @@ const EVERY_MS = 10 * 60 * 1000;
 
 const MissedReminderPopup: React.FC = () => {
   const [msg, setMsg] = React.useState<{ pending: number; fresh: boolean } | null>(null);
-  const [allowed, setAllowed] = React.useState(true);
+  const { allowed, deny } = useIvrAllowed();
   const lastLatest = React.useRef<string | null | undefined>(undefined);
   const lastShown = React.useRef(0);
 
@@ -41,7 +42,7 @@ const MissedReminderPopup: React.FC = () => {
         }
       } catch (e) {
         const status = (e as { response?: { status?: number } })?.response?.status;
-        if (status === 401 || status === 403 || status === 404) setAllowed(false);
+        if (status === 401 || status === 403 || status === 404) deny();
       }
     };
     load();
@@ -50,7 +51,7 @@ const MissedReminderPopup: React.FC = () => {
       stop = true;
       clearInterval(t);
     };
-  }, [allowed]);
+  }, [allowed, deny]);
 
   if (!msg) return null;
   return (

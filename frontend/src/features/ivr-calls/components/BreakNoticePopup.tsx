@@ -4,6 +4,7 @@ import React from "react";
 import { Coffee, X } from "lucide-react";
 import { getTeamBreakNotice } from "../ivrApi";
 import type { TeamBreak } from "../ivr.types";
+import { useIvrAllowed } from "../useIvrAllowed";
 
 // "Agent X started a break" toast for every agent and admin with IVR access.
 // Polls GET /ivr/breaks/team every 6s; the first load only remembers who is
@@ -19,7 +20,7 @@ const TONE: Record<string, string> = {
 
 const BreakNoticePopup: React.FC = () => {
   const [toasts, setToasts] = React.useState<Toast[]>([]);
-  const [allowed, setAllowed] = React.useState(true);
+  const { allowed, deny } = useIvrAllowed();
   const seen = React.useRef<Set<number> | null>(null);
   const seenOff = React.useRef<Set<number> | null>(null);
 
@@ -57,7 +58,7 @@ const BreakNoticePopup: React.FC = () => {
         }
       } catch (e) {
         const status = (e as { response?: { status?: number } })?.response?.status;
-        if (status === 401 || status === 403 || status === 404) setAllowed(false);
+        if (status === 401 || status === 403 || status === 404) deny();
       }
     };
     load();
@@ -66,7 +67,7 @@ const BreakNoticePopup: React.FC = () => {
       stop = true;
       clearInterval(t);
     };
-  }, [allowed]);
+  }, [allowed, deny]);
 
   if (!toasts.length) return null;
   return (

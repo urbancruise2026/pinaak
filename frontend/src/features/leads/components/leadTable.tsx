@@ -16,7 +16,7 @@ import Pagination from "@/components/ui/pagination";
 import AssignSalesModal from "./LeadModel/AssignSalesModal";
 import SwapSalesModal from "./LeadModel/SwapModel";
 import EditLeadForm from "./EditForm/editleadform";
-
+import { isUrgentLead, URGENT_ROW_HEX } from "@/lib/urgentLead";
 import {
   useLeadColumns,
   type LeadColumn,
@@ -74,7 +74,6 @@ const BANNER_GROUP_BG_CLASS: Record<string, string> = {
   PASSANGER: "bg-emerald-700",
   "Travel Req.": "bg-rose-800",
 };
-
 
 export default function LeadsTable() {
   const [statusFilter, setStatusFilter] = useState<
@@ -844,6 +843,7 @@ const actionWidthStyle: React.CSSProperties = {
                   filteredLeads.map((lead, rowIndex) => {
                     const rowBaseHex =
                       rowIndex % 2 === 0 ? "#ffffff" : "#f8fafc";
+                  const urgent = isUrgentLead(lead);
 
                     return (
                       <tr key={lead.id}>
@@ -871,19 +871,19 @@ const actionWidthStyle: React.CSSProperties = {
             : "whitespace-nowrap"
         }
         ${isAddress ? "text-[12px] !font-normal" : "text-sm font-extrabold"}
-        ${isFrozen ? "" : column.headerBgClass}
+        ${urgent ? "!text-white" : isFrozen ? "" : column.headerBgClass}
       `}
       style={{
-        ...(isAction ? { width: 60, minWidth: 60, maxWidth: 60 } : {}),
-        ...(isFrozen
-          ? {
-              position: "sticky",
-              left: calcStickyLeft(i),
-              zIndex: 10,
-              backgroundColor: frozenBgColor,
-            }
-          : {}),
-      }}
+  ...(urgent ? { backgroundColor: URGENT_ROW_HEX } : {}),
+  ...(isFrozen
+    ? {
+        position: "sticky",
+        left: calcStickyLeft(i),
+        zIndex: 10,
+        backgroundColor: urgent ? URGENT_ROW_HEX : frozenBgColor,
+      }
+    : {}),
+}}
     >
       {column.render(lead, rowIndex)}
     </td>

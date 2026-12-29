@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import SalesEditLeadForm from "@/features/telesales/components/salesEditLeadForm";
-import type { LeadRecord } from "@/types/types";
+import type {LeadRecord } from "@/types/types";
 import { useDispatch, useSelector } from "react-redux";
 import { AppDispatch, RootState } from "@/store/store";
 import RateQuotationModel from "@/features/rate-quotation/components/rateQuotationFormComponents/RateQuotationForm";
@@ -19,6 +19,7 @@ import {
   LEAD_STATUS_OPTIONS,
   MONTH_OPTIONS,
 } from "../../leads/types/LeadsTable/leadstabledata";
+import { isUrgentLead, URGENT_ROW_HEX } from "@/lib/urgentLead";
 import {
   addRealtimeAssignedLead,
   fetchMyAssignedLeads,
@@ -1140,8 +1141,8 @@ export default function LeadsTable() {
                   </tr>
                 ) : (
                   filteredLeads.map((lead, rowIndex) => {
-                    const rowBaseHex =
-                      rowIndex % 2 === 0 ? "#ffffff" : "#f8fafc";
+                    const rowBaseHex = rowIndex % 2 === 0 ? "#ffffff" : "#f8fafc";
+const urgent = isUrgentLead(lead);
 
                     return (
                       <tr key={lead.id}>
@@ -1158,29 +1159,30 @@ export default function LeadsTable() {
                             : undefined;
 
                           return (
-                           <td
+  <td
   key={column.key}
   className={`border border-white text-slate-800 ${column.key === "actions" ? "p-[3px_2px]" : "p-[3px_6px]"}
     ${column.key === "itinerary" ? "whitespace-normal break-words max-w-[300px]" : "whitespace-nowrap"}
     ${isAddress ? "text-[12px] !font-normal" : "text-sm font-extrabold"}
-    ${isFrozen ? "" : column.headerBgClass}
+    ${urgent ? "!text-white" : isFrozen ? "" : column.headerBgClass}
   `}
   style={{
     ...(column.key === "actions"
       ? { width: 52, minWidth: 52, maxWidth: 52 }
       : {}),
+    ...(urgent ? { backgroundColor: URGENT_ROW_HEX } : {}),
     ...(isFrozen
       ? {
           position: "sticky",
           left: calcStickyLeft(i),
           zIndex: 10,
-          backgroundColor: frozenBgColor,
+          backgroundColor: urgent ? URGENT_ROW_HEX : frozenBgColor,
         }
       : {}),
   }}
 >
-                              {column.render(lead, rowIndex)}
-                            </td>
+  {column.render(lead, rowIndex)}
+</td>
                           );
                         })}
                       </tr>
